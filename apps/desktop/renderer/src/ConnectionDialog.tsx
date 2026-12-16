@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import type { Profile, ProfileInput } from '../../../../packages/contracts/ipc.ts'
+import type { Engine, Profile, ProfileInput } from '../../../../packages/contracts/ipc.ts'
 import { api } from './api.ts'
+import { ENGINES } from './engines.ts'
 
 const blank: ProfileInput = {
-  name: '', host: '127.0.0.1', port: 3306, user: 'root', database: '', tls: 'preferred', allowPublicKeyRetrieval: false,
+  name: '', engine: 'mysql', host: '127.0.0.1', port: 3306, user: 'root', database: '', tls: 'preferred', allowPublicKeyRetrieval: false,
 }
 
 export function ConnectionDialog({ profile, onClose, onSaved }: { profile?: Profile; onClose(): void; onSaved(): void }) {
@@ -11,6 +12,18 @@ export function ConnectionDialog({ profile, onClose, onSaved }: { profile?: Prof
   const [status, setStatus] = useState<{ text: string; bad?: boolean }>()
   const [busy, setBusy] = useState(false)
   const set = (patch: Partial<ProfileInput>) => setForm((f) => ({ ...f, ...patch }))
+
+  // Swap in the other engine's defaults, but keep anything the user changed.
+  const switchEngine = (engine: Engine) =>
+    setForm((f) => {
+      const from = ENGINES[f.engine ?? 'mysql']
+      const to = ENGINES[engine]
+      return {
+        ...f, engine,
+        port: f.port === from.port ? to.port : f.port,
+        user: f.user === from.user ? to.user : f.user,
+      }
+    })
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -53,8 +66,14 @@ export function ConnectionDialog({ profile, onClose, onSaved }: { profile?: Prof
 
   return (
     <div className="fixed inset-0 z-20 grid place-items-center bg-black/50 backdrop-blur-sm">
-      <form onSubmit={save} role="dialog" aria-label="MySQL connection" className="rise w-[420px] space-y-2 rounded-2xl border border-line bg-solid p-5 shadow-2xl">
-        <h2 className="text-base font-semibold">{profile ? 'Edit' : 'New'} MySQL connection</h2>
+      <form onSubmit={save} role="dialog" aria-label="Database connection" className="rise w-[420px] space-y-2 rounded-2xl border border-line bg-solid p-5 shadow-2xl">
+        <h2 className="text-base font-semibold">{profile ? 'Edit' : 'New'} connection</h2>
+        <label className="block">
+          <span className="text-muted">Database type</span>
+          <select className="field" value={form.engine} onChange={(e) => switchEngine(e.target.value as Engine)}>
+            {Object.entries(ENGINES).map(([key, engine]) => <option key={key} value={key}>{engine.label}</option>)}
+          </select>
+        </label>
         {text('Name', 'name')}
         <div className="grid grid-cols-[1fr_96px] gap-2">
           {text('Host', 'host')}
@@ -68,7 +87,7 @@ export function ConnectionDialog({ profile, onClose, onSaved }: { profile?: Prof
           <span className="text-muted">Password</span>
           <input className="field" type="password" placeholder={profile ? 'Leave empty to keep the saved password' : ''} onChange={(e) => set({ password: e.target.value || undefined })} />
         </label>
-        {text('Default database (optional)', 'database', false)}
+        {text(form.engine === 'postgresql' ? 'Database (default: postgres)' : 'Default database (optional)', 'database', false)}
         <label className="block">
           <span className="text-muted">TLS</span>
           <select className="field" value={form.tls} onChange={(e) => set({ tls: e.target.value as ProfileInput['tls'] })}>
@@ -78,10 +97,12 @@ export function ConnectionDialog({ profile, onClose, onSaved }: { profile?: Prof
             <option value="disabled">Disabled</option>
           </select>
         </label>
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={form.allowPublicKeyRetrieval} onChange={(e) => set({ allowPublicKeyRetrieval: e.target.checked })} />
-          Allow public key retrieval (trusted networks only)
-        </label>
+        {form.engine !== 'postgresql' && (
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={form.allowPublicKeyRetrieval} onChange={(e) => set({ allowPublicKeyRetrieval: e.target.checked })} />
+            Allow public key retrieval (trusted networks only)
+          </label>
+        )}
         {status && <p role="status" className={status.bad ? 'text-danger' : 'text-ok'}>{status.text}</p>}
         <div className="flex gap-2 pt-1">
           <button type="button" className="btn" disabled={busy} onClick={test}>Test</button>

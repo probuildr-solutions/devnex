@@ -66,3 +66,29 @@ jobs:
         env:
           DEVNEX_MYSQL_HOST: 127.0.0.1
           DEVNEX_MYSQL_PASSWORD: ci-only-password
+
+  postgresql:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['postgres:15-alpine', 'postgres:16-alpine', 'postgres:18-alpine']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build:native
+      - name: Start PostgreSQL with TLS
+        run: |
+          docker run -d --name pg -e POSTGRES_PASSWORD=ci-only-password -e POSTGRES_HOST_AUTH_METHOD=md5 \
+            -p 5432:5432 ${{ matrix.image }}
+          for i in $(seq 1 60); do docker exec pg pg_isready -h 127.0.0.1 -U postgres && break; sleep 1; done
+          bash scripts/pg-enable-tls.sh pg
+      - run: npx vitest run tests/integration/postgresql
+        env:
+          DEVNEX_PG_HOST: 127.0.0.1
+          DEVNEX_PG_PASSWORD: ci-only-password
+          DEVNEX_PG_TLS: '1'

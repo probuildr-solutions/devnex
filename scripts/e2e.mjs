@@ -1,20 +1,25 @@
 // Drives the real UI over the DevTools protocol against a live MySQL server.
-// Usage: DEVNEX_MYSQL_PASSWORD=... [DEVNEX_MYSQL_PORT=3306] [DEVNEX_APP=path/to/DevNex.exe] node scripts/e2e.mjs
+// Usage: DEVNEX_PASSWORD=... [DEVNEX_ENGINE=mysql|postgresql] [DEVNEX_PORT=...] [DEVNEX_APP=path/to/DevNex.exe] node scripts/e2e.mjs
 import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const password = process.env.DEVNEX_MYSQL_PASSWORD
-const port = process.env.DEVNEX_MYSQL_PORT ?? '3306'
-if (!password) throw new Error('Set DEVNEX_MYSQL_PASSWORD')
+const engine = process.env.DEVNEX_ENGINE ?? 'mysql'
+// A system catalogue that every server has, and a value expected in it.
+const sample = engine === 'postgresql'
+  ? { port: '5432', namespace: 'pg_catalog', table: 'pg_roles', expect: 'postgres' }
+  : { port: '3306', namespace: 'mysql', table: 'user', expect: 'root' }
+const password = process.env.DEVNEX_PASSWORD
+const port = process.env.DEVNEX_PORT ?? sample.port
+if (!password) throw new Error('Set DEVNEX_PASSWORD')
 
 const packaged = process.env.DEVNEX_APP
 const userData = mkdtempSync(join(tmpdir(), 'devnex-e2e-'))
 const env = { ...process.env }
 delete env.ELECTRON_RUN_AS_NODE
-delete env.DEVNEX_MYSQL_PASSWORD
+delete env.DEVNEX_PASSWORD
 const flags = ['--remote-debugging-port=9334', `--user-data-dir=${userData}`]
 const app = spawn(packaged ?? createRequire(import.meta.url)('electron'), packaged ? flags : ['.', ...flags], { env })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -78,6 +83,11 @@ try {
 
   await until('window loaded', `!!document.querySelector('h1')`)
   await click('[title="New connection"]')
+  await evaluate(`(() => {
+    const select = document.querySelector('[role=dialog] select')
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, ${JSON.stringify(engine)})
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })()`)
   await fill('Name', 'E2E server')
   await fill('Port', port)
   await fill('Password', password)
@@ -87,12 +97,13 @@ try {
   await until('profile saved', `!document.querySelector('[role=dialog]')`)
   await click('button[data-connection]', 'E2E server')
   await until('explorer lists databases', `document.querySelector('[aria-label="Database explorer"]')?.textContent.includes('information_schema')`)
+  console.log(`    engine: ${engine}`)
   await click('[aria-label=Composer] button', 'Run')
   await until('query returns a grid', `!!document.querySelector('[role=cell]')`)
-  await click('[data-database="mysql"]')
-  await until('tables load', `!!document.querySelector('[title="Query first 100 rows of user"]')`)
-  await click('[title="Query first 100 rows of user"]')
-  await until('table preview shows rows', `[...document.querySelectorAll('[role=table]')].some((t) => t.textContent.includes('root'))`)
+  await click(`[data-database="${sample.namespace}"]`)
+  await until('tables load', `!!document.querySelector('[title="Query first 100 rows of ${sample.table}"]')`)
+  await click(`[title="Query first 100 rows of ${sample.table}"]`)
+  await until('table preview shows rows', `[...document.querySelectorAll('[role=table]')].some((t) => t.textContent.includes('${sample.expect}'))`)
   await screenshot('results')
   await click('[aria-label=Composer] button', 'History')
   await until('history recorded', `document.querySelector('[aria-label=History]')?.textContent.includes('LIMIT 100')`)

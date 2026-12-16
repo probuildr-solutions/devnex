@@ -53,7 +53,11 @@ export interface DatabaseDriver<Config = any> {
   getDatabases(): Promise<string[]>
   getSchemas(database: string): Promise<string[]>
   getTables(database: string, schema?: string): Promise<TableInfo[]>
-  getColumns(database: string, table: string): Promise<ColumnInfo[]>
+  getColumns(database: string, table: string, schema?: string): Promise<ColumnInfo[]>
+  /** What the explorer lists at the top level: databases in MySQL, schemas in PostgreSQL. */
+  listNamespaces(): Promise<string[]>
+  listTables(namespace: string): Promise<TableInfo[]>
+  listColumns(namespace: string, table: string): Promise<ColumnInfo[]>
   executeQuery(request: QueryRequest): Promise<QueryResult>
   cancelQuery(executionId: string): Promise<void>
   beginTransaction(): Promise<void>

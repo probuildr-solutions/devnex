@@ -5,9 +5,13 @@ import type { ColumnInfo, ConnectionStatus, QueryResult, TableInfo } from './dri
 const name = z.string().min(1).max(128)
 export const Id = z.uuid()
 
+export const Engine = z.enum(['mysql', 'postgresql'])
+export type Engine = z.infer<typeof Engine>
+
 export const ProfileInput = z.strictObject({
   id: Id.optional(),
   name,
+  engine: Engine.default('mysql'),
   host: z.string().min(1).max(253),
   port: z.number().int().min(1).max(65535),
   user: name,

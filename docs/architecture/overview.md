@@ -5,9 +5,9 @@ Renderer (React, sandboxed)
    |  preload: fixed list of calls
 Main process: validation, profiles, vault, confirmations
    |  message passing
-Database host (utility process): MySqlDriver sessions
+Database host (utility process): MySQL and PostgreSQL sessions
    |  node:net / node:tls            \ Node-API
-MySQL server                          C++ addon (framing, row decoding)
+Database server                       C++ addon (framing, row decoding)
 ```
 
 ## Decisions

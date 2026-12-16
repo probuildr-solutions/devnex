@@ -1,7 +1,9 @@
 // Utility process that owns every database session, so a driver crash cannot take down the IDE.
 import { MySqlDriver } from '../../../native/database-drivers/mysql/driver.ts'
 import type { MySqlConfig } from '../../../native/database-drivers/mysql/connection.ts'
-import type { QueryRequest, QueryResult } from '../../../packages/contracts/driver.ts'
+import { PostgresDriver } from '../../../native/database-drivers/postgresql/driver.ts'
+import type { Engine } from '../../../packages/contracts/ipc.ts'
+import type { DatabaseDriver, QueryRequest, QueryResult } from '../../../packages/contracts/driver.ts'
 
 export interface HostRequest {
   id: number
@@ -9,9 +11,12 @@ export interface HostRequest {
   params: any
 }
 
-const drivers = new Map<string, MySqlDriver>()
+const drivers = new Map<string, DatabaseDriver>()
 
-function driver(id: string): MySqlDriver {
+type Config = MySqlConfig & { engine?: Engine }
+const create = (engine?: Engine): DatabaseDriver => (engine === 'postgresql' ? new PostgresDriver() : new MySqlDriver())
+
+function driver(id: string): DatabaseDriver {
   const found = drivers.get(id)
   if (!found) throw Object.assign(new Error('Not connected'), { code: 'CLOSED' })
   return found
@@ -33,8 +38,8 @@ function displayable(result: QueryResult): QueryResult {
 }
 
 const methods: Record<string, (p: any) => Promise<unknown>> = {
-  async test(config: MySqlConfig) {
-    const temporary = new MySqlDriver()
+  async test({ engine, ...config }: Config) {
+    const temporary = create(engine)
     await temporary.connect(config)
     try {
       return await temporary.testConnection()
@@ -42,9 +47,9 @@ const methods: Record<string, (p: any) => Promise<unknown>> = {
       await temporary.disconnect()
     }
   },
-  async connect({ connectionId, config }: { connectionId: string; config: MySqlConfig }) {
+  async connect({ connectionId, config: { engine, ...config } }: { connectionId: string; config: Config }) {
     await drivers.get(connectionId)?.disconnect()
-    const next = new MySqlDriver()
+    const next = create(engine)
     await next.connect(config)
     drivers.set(connectionId, next)
     return next.testConnection()
@@ -54,9 +59,9 @@ const methods: Record<string, (p: any) => Promise<unknown>> = {
     drivers.delete(connectionId)
     await found?.disconnect()
   },
-  databases: async ({ connectionId }) => driver(connectionId).getDatabases(),
-  tables: async ({ connectionId, database }) => driver(connectionId).getTables(database),
-  columns: async ({ connectionId, database, table }) => driver(connectionId).getColumns(database, table),
+  databases: async ({ connectionId }) => driver(connectionId).listNamespaces(),
+  tables: async ({ connectionId, database }) => driver(connectionId).listTables(database),
+  columns: async ({ connectionId, database, table }) => driver(connectionId).listColumns(database, table),
   async query({ connectionId, ...request }: QueryRequest & { connectionId: string }) {
     return displayable(await driver(connectionId).executeQuery(request))
   },

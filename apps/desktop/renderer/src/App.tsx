@@ -5,13 +5,13 @@ import { api } from './api.ts'
 import { Atlas } from './Atlas.tsx'
 import { CommandPalette, type Command } from './CommandPalette.tsx'
 import { ConnectionDialog } from './ConnectionDialog.tsx'
+import { ENGINES } from './engines.ts'
 import { hueFor } from './hue.ts'
 import { RunCard, type Run } from './RunCard.tsx'
 import { SqlEditor } from './SqlEditor.tsx'
 
 /** Old cards are dropped so a long session does not keep every result in memory. */
 const MAX_RUNS = 30
-const quote = (name: string) => `\`${name.replaceAll('`', '``')}\``
 
 export function App() {
   const [profiles, setProfiles] = useState<Profile[]>([])
@@ -35,6 +35,7 @@ export function App() {
   const busy = runs.some((r) => r.status === 'running' && r.connectionId === activeId)
   const transaction = !!activeId && !!inTransaction[activeId]
   const live = status && activeId ? hueFor(activeId) : undefined
+  const engine = ENGINES[active?.engine ?? 'mysql']
 
   const say = useCallback((text: string, bad = false) => setNotice({ text, bad }), [])
   const refresh = useCallback(() => api.listProfiles().then(setProfiles, (e: Error) => say(e.message, true)), [say])
@@ -73,7 +74,8 @@ export function App() {
   const connect = (profile: Profile) =>
     attempt(profile.name, async () => {
       setActiveId(profile.id)
-      setDatabase(profile.database || undefined)
+      // MySQL opens on the profile's database; PostgreSQL browses schemas inside it.
+      setDatabase(profile.engine === 'mysql' ? profile.database || undefined : undefined)
       if (connected[profile.id]) return
       say(`Connecting to ${profile.name}…`)
       const result = await api.connect(profile.id)
@@ -126,8 +128,13 @@ export function App() {
   const tx = (action: 'begin' | 'commit' | 'rollback') =>
     attempt(action, async () => {
       if (!activeId || !status || busy) return
-      await api.transaction({ connectionId: activeId, action })
-      setInTransaction((t) => ({ ...t, [activeId]: action === 'begin' }))
+      const open = (value: boolean) => setInTransaction((t) => ({ ...t, [activeId]: value }))
+      try {
+        await api.transaction({ connectionId: activeId, action })
+      } finally {
+        if (action === 'commit') open(false)
+      }
+      open(action === 'begin')
       say(action === 'begin' ? 'Transaction opened' : action === 'commit' ? 'Committed' : 'Rolled back')
     })
 
@@ -139,7 +146,7 @@ export function App() {
   const showHistory = () => attempt('History', async () => setHistory(await api.history()))
 
   const commands: Command[] = [
-    { title: 'Connection: New MySQL connection', run: () => setDialog({}) },
+    { title: 'Connection: New database connection', run: () => setDialog({}) },
     { title: 'Query: Run', run: () => void run(draft.sql) },
     { title: 'Query: History', run: () => void showHistory() },
     { title: 'Transaction: Begin', run: () => void tx('begin') },
@@ -210,7 +217,7 @@ export function App() {
 
       <div className="flex min-h-0 flex-1 gap-3">
         {status && activeId && atlas && (
-          <Atlas key={activeId} connectionId={activeId} database={database} onDatabase={setDatabase} onPreview={(db, table) => void run(`SELECT * FROM ${quote(db)}.${quote(table)} LIMIT 100;`)} />
+          <Atlas key={activeId} connectionId={activeId} database={database} onDatabase={setDatabase} onPreview={(db, table) => void run(`SELECT * FROM ${engine.quote(db)}.${engine.quote(table)} LIMIT 100;`)} />
         )}
 
         <main className="flex min-w-0 flex-1 flex-col gap-3">
@@ -223,7 +230,7 @@ export function App() {
                     ? 'Write below and press Ctrl+Enter. Each run lands here with its results.'
                     : profiles.length
                       ? 'Choose a connection at the top.'
-                      : 'No connections yet. Press “+ Server” to add a MySQL server.'}
+                      : 'No connections yet. Press “+ Server” to add a database.'}
                 </p>
               </div>
             )}
@@ -258,7 +265,7 @@ export function App() {
               </div>
             )}
             <div className="px-2 pt-2">
-              <SqlEditor key={draft.version} value={draft.sql} dark={dark} onChange={(sql) => setDraft((d) => ({ ...d, sql }))} onRun={(sql) => void run(sql)} />
+              <SqlEditor key={`${draft.version}-${active?.engine}`} engine={active?.engine ?? 'mysql'} value={draft.sql} dark={dark} onChange={(sql) => setDraft((d) => ({ ...d, sql }))} onRun={(sql) => void run(sql)} />
             </div>
             <div className="flex items-center gap-2 px-3 pb-2 pt-1">
               {status && (
@@ -267,7 +274,7 @@ export function App() {
               <button className="ghost" onClick={() => (history ? setHistory(undefined) : void showHistory())}>History</button>
               {status && !transaction && <button className="ghost" disabled={busy} onClick={() => tx('begin')}>Begin transaction</button>}
               <span className="flex-1 truncate text-right text-xs text-muted">
-                {status ? `${active?.name}${database ? ` / ${database}` : ''} · MySQL ${status.serverVersion} · ${status.secure ? 'TLS' : 'no TLS'}` : 'Not connected'}
+                {status ? `${active?.name}${database ? ` / ${database}` : ''} · ${engine.label} ${status.serverVersion} · ${status.secure ? 'TLS' : 'no TLS'}` : 'Not connected'}
               </span>
               <button className="btn btn-primary" disabled={!status || busy} title="Ctrl+Enter runs the selection or everything" onClick={() => run(draft.sql)}>Run ↑</button>
             </div>

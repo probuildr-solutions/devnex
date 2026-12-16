@@ -17,16 +17,19 @@ export interface ServiceDeps {
   confirm(message: string, detail: string): Promise<boolean>
 }
 
-type Target = Pick<Profile, 'host' | 'port' | 'user' | 'tls' | 'allowPublicKeyRetrieval'>
+type Target = Pick<Profile, 'engine' | 'host' | 'port' | 'user' | 'tls' | 'allowPublicKeyRetrieval'>
 
 // A stored password must only ever be sent to the server it was saved for, with the same protection.
 const sameTarget = (a: Target, b: Target) =>
-  a.host === b.host && a.port === b.port && a.user === b.user && a.tls === b.tls &&
+  a.engine === b.engine && a.host === b.host && a.port === b.port && a.user === b.user && a.tls === b.tls &&
   a.allowPublicKeyRetrieval === b.allowPublicKeyRetrieval
 
 export function createServices({ profiles, history, vault, host, confirm }: ServiceDeps): DevNexApi {
+  // Profiles saved before there was a second engine are MySQL.
+  const all = (): Profile[] => profiles.get().map((p) => ({ ...p, engine: p.engine ?? 'mysql' }))
+
   const find = (id: string): Profile => {
-    const profile = profiles.get().find((p) => p.id === id)
+    const profile = all().find((p) => p.id === id)
     if (!profile) throw new Error('Unknown connection')
     return profile
   }
@@ -35,7 +38,7 @@ export function createServices({ profiles, history, vault, host, confirm }: Serv
 
   return {
     async listProfiles() {
-      return profiles.get()
+      return all()
     },
     async saveProfile(input) {
       const { password, id: given, ...fields } = ProfileInput.parse(input)
@@ -77,7 +80,7 @@ export function createServices({ profiles, history, vault, host, confirm }: Serv
     async query(input) {
       const request = QueryInput.parse(input)
       const profile = find(request.connectionId)
-      const reason = destructiveReason(request.sql)
+      const reason = destructiveReason(request.sql, profile.engine)
       if (reason && !(await confirm(`Run this statement on "${profile.name}"?`, `${reason}\n\n${request.sql.slice(0, 800)}`))) {
         return null
       }

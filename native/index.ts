@@ -8,11 +8,18 @@ export interface Packet {
   payload: Buffer
 }
 
+export interface PgMessage {
+  type: string
+  payload: Buffer
+}
+
 export type Cell = string | number | Buffer | null
 
 export interface NativeAddon {
   PacketFramer: new (maxPacketBytes?: number) => { push(chunk: Buffer): Packet[]; reset(): void }
   decodeTextRow(payload: Buffer, kinds: Uint8Array): Cell[]
+  PgFramer: new (maxMessageBytes?: number) => { push(chunk: Buffer): PgMessage[] }
+  decodePgRow(payload: Buffer, kinds: Uint8Array): Cell[]
   // Present on Windows only.
   credentialWrite?(target: string, secret: Buffer): void
   credentialRead?(target: string): Buffer | null

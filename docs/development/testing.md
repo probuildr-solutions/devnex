@@ -26,11 +26,38 @@ npm run test:integration
 ```
 
 ```powershell
+$env:DEVNEX_PASSWORD='local-test-only'; $env:DEVNEX_PORT='33306'
+```
+
+```powershell
 npm run e2e
 ```
 
-`npm run e2e` drives the real UI. Set `DEVNEX_APP` to a packaged executable to test that instead.
+`npm run e2e` drives the real UI. Set `DEVNEX_ENGINE=postgresql` to test PostgreSQL, and
+`DEVNEX_APP` to a packaged executable to test that instead.
 
 ```powershell
 docker stop devnex-it
+```
+
+## Against a real PostgreSQL server
+
+The tests create and drop the schema `devnex_it` and the role `devnex_it`.
+
+```powershell
+docker run -d --rm --name devnex-pg -e POSTGRES_PASSWORD=local-test-only -e POSTGRES_HOST_AUTH_METHOD=md5 -p 127.0.0.1:35432:5432 postgres:18-alpine
+```
+
+To cover TLS too, run this from Git Bash, then set `DEVNEX_PG_TLS=1`:
+
+```bash
+bash scripts/pg-enable-tls.sh devnex-pg
+```
+
+```powershell
+$env:DEVNEX_PG_HOST='127.0.0.1'; $env:DEVNEX_PG_PORT='35432'; $env:DEVNEX_PG_PASSWORD='local-test-only'
+```
+
+```powershell
+npm run test:integration
 ```

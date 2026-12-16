@@ -89,6 +89,18 @@ export class MySqlDriver implements DatabaseDriver {
     return rows.map((r) => ({ name: String(r[0]), type: String(r[1]), nullable: r[2] === 'YES', key: String(r[3]) }))
   }
 
+  listNamespaces(): Promise<string[]> {
+    return this.getDatabases()
+  }
+
+  listTables(database: string): Promise<TableInfo[]> {
+    return this.getTables(database)
+  }
+
+  listColumns(database: string, table: string): Promise<ColumnInfo[]> {
+    return this.getColumns(database, table)
+  }
+
   async executeQuery(request: QueryRequest): Promise<QueryResult> {
     const session = this.require()
     if (this.running) throw new MySqlError('A query is already running on this connection', 'BUSY')

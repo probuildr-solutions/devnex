@@ -8,6 +8,7 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 add_library(${PROJECT_NAME} SHARED
   src/addon.cpp
   src/mysql_codec.cpp
+  src/pg_codec.cpp
   src/credentials.cpp
   ${CMAKE_JS_SRC})
 

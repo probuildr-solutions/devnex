@@ -2,11 +2,13 @@ import { useEffect, useRef } from 'react'
 import { basicSetup } from 'codemirror'
 import { EditorView, keymap } from '@codemirror/view'
 import { Compartment, Prec } from '@codemirror/state'
-import { MySQL, sql } from '@codemirror/lang-sql'
+import { MySQL, PostgreSQL, sql } from '@codemirror/lang-sql'
 import { oneDark } from '@codemirror/theme-one-dark'
 
-export function SqlEditor({ value, dark, onChange, onRun }: {
+export function SqlEditor({ value, engine, dark, onChange, onRun }: {
   value: string
+  /** Fixed for the lifetime of the editor. */
+  engine: 'mysql' | 'postgresql'
   dark: boolean
   onChange(value: string): void
   /** Receives the selection when there is one, otherwise the whole document. */
@@ -30,7 +32,7 @@ export function SqlEditor({ value, dark, onChange, onRun }: {
       extensions: [
         Prec.highest(keymap.of([{ key: 'Mod-Enter', run }])),
         basicSetup,
-        sql({ dialect: MySQL, upperCaseKeywords: true }),
+        sql({ dialect: engine === 'postgresql' ? PostgreSQL : MySQL, upperCaseKeywords: true }),
         theme.current.of(dark ? oneDark : []),
         EditorView.updateListener.of((u) => u.docChanged && handlers.current.onChange(u.state.doc.toString())),
       ],

@@ -1,7 +1,7 @@
 # DevNex
 
 A desktop IDE for developers. This repository currently holds the **first technical milestone**
-of the product plan: the desktop shell, one in-house C++ addon and one in-house database driver (MySQL).
+of the product plan: the desktop shell, one in-house C++ addon and in-house drivers for MySQL and PostgreSQL.
 
 ## Requirements
 
@@ -32,8 +32,8 @@ See [testing](docs/development/testing.md) for tests against a real MySQL server
 | `apps/desktop/preload` | The only bridge exposed to the UI |
 | `apps/desktop/renderer` | React and Tailwind workspace |
 | `apps/desktop/db-host` | Utility process that runs database drivers |
-| `native/src` | C++ addon: MySQL packet codec, Windows Credential Manager |
-| `native/database-drivers/mysql` | MySQL driver |
+| `native/src` | C++ addon: MySQL and PostgreSQL codecs, Windows Credential Manager |
+| `native/database-drivers` | MySQL and PostgreSQL drivers |
 | `packages/contracts` | Typed contracts and input schemas |
 | `packages/core` | Local storage and credential vault |
 
@@ -42,5 +42,6 @@ See [testing](docs/development/testing.md) for tests against a real MySQL server
 - [Architecture and decisions](docs/architecture/overview.md)
 - [Design language](docs/design/current.md)
 - [MySQL driver](docs/database-drivers/mysql.md)
+- [PostgreSQL driver](docs/database-drivers/postgresql.md)
 - [Security](docs/security/security.md)
 - [Backlog and status](docs/development/backlog.md)
