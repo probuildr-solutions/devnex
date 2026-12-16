@@ -13,6 +13,8 @@ import { EnvironmentDialog } from './EnvironmentDialog.tsx'
 import { HttpComposer } from './HttpComposer.tsx'
 import { HttpRunCard, type HttpRun } from './HttpRunCard.tsx'
 import { hueFor } from './hue.ts'
+import { ImportDialog } from './ImportDialog.tsx'
+import { JobCard, type JobRun } from './JobCard.tsx'
 import { RunCard, type Run } from './RunCard.tsx'
 import { SocketCard } from './SocketCard.tsx'
 import { applySocketEvents, isLive, type SocketRun } from './socket-run.ts'
@@ -25,9 +27,10 @@ import { TunnelCard, type TunnelRun } from './TunnelCard.tsx'
 import { TunnelDialog } from './TunnelDialog.tsx'
 import { useSsh } from './useSsh.ts'
 import { useApiStudio } from './useApiStudio.ts'
+import { useTransfers } from './useTransfers.ts'
 
 /** Old cards are dropped so a long session does not keep every result in memory. */
-type StreamRun = Run | HttpRun | SocketRun | SshRun | TunnelRun
+type StreamRun = Run | HttpRun | SocketRun | SshRun | TunnelRun | JobRun
 type Studio = 'data' | 'api' | 'ssh'
 
 const MAX_RUNS = 30
@@ -44,6 +47,8 @@ export function App() {
     return stored === 'api' || stored === 'ssh' ? stored : 'data'
   })
   const [tunnelDialog, setTunnelDialog] = useState(false)
+  /** Set while choosing how an import should treat failures; no table means a SQL file. */
+  const [importing, setImporting] = useState<{ table?: string }>()
   const [serverDialog, setServerDialog] = useState<{ server?: Server }>()
   const [envDialog, setEnvDialog] = useState<{ environment?: Environment }>()
   const [draft, setDraft] = useState({ sql: 'SELECT VERSION();', version: 0 })
@@ -96,6 +101,16 @@ export function App() {
   }, [runs])
   const openShells = runs.filter((r): r is SshRun => r.kind === 'ssh' && r.status === 'open')
   const activeShell = openShells.find((r) => r.id === sshStudio.activeId) ?? openShells.at(-1)
+  const applyJob = useCallback((id: string | undefined, job: JobRun['job'], error?: string) =>
+    setRuns((all) => all.map((r) =>
+      r.kind === 'job' && (id ? r.id === id : r.status === 'running')
+        ? { ...r, job: job ?? r.job, status: job?.state ?? 'error', error: job?.error ?? error }
+        : r)), [])
+  const transfers = useTransfers({ say, add: addRun, apply: applyJob })
+  const here = active && status
+    ? { connectionId: active.id, connectionName: active.name, hue: hueFor(active.id), database }
+    : undefined
+  const runFile = () => (here ? setImporting({}) : say('Connect to a server before running a SQL file.', true))
   const apiStudio = useApiStudio({ say, add: addRun, update: patchRun, onSocket })
   useEffect(() => localStorage.setItem('studio', studio), [studio])
 
@@ -214,6 +229,7 @@ export function App() {
     { title: 'API: New environment', run: () => setEnvDialog({}) },
     { title: 'Connection: New database connection', run: () => setDialog({}) },
     { title: 'Query: Run', run: () => void run(draft.sql) },
+    { title: 'Data: Run SQL file…', run: () => { setStudio('data'); runFile() } },
     { title: 'Query: History', run: () => void showHistory() },
     { title: 'Transaction: Begin', run: () => void tx('begin') },
     { title: 'Transaction: Commit', run: () => void tx('commit') },
@@ -338,7 +354,11 @@ export function App() {
           <RemoteAtlas sessionId={activeShell?.id} title={activeShell?.serverName} transfers={sshStudio.transfers} onClear={sshStudio.clearTransfers} />
         )}
         {studio === 'data' && status && activeId && atlas && (
-          <Atlas key={activeId} connectionId={activeId} database={database} onDatabase={setDatabase} onPreview={(db, table) => void run(`SELECT * FROM ${engine.quote(db)}.${engine.quote(table)} LIMIT 100;`)} />
+          <Atlas key={activeId} connectionId={activeId} database={database} onDatabase={setDatabase} onPreview={(db, table) => void run(`SELECT * FROM ${engine.quote(db)}.${engine.quote(table)} LIMIT 100;`)}
+            onExport={(table) => here && void transfers.exportTable(here, table)}
+            onImport={(table) => setImporting({ table })}
+            onRunFile={runFile}
+          />
         )}
 
         <main className="flex min-w-0 flex-1 flex-col gap-3">
@@ -361,7 +381,9 @@ export function App() {
             )}
             {runs.map((r, i) => (
               <div key={r.id} className={`shrink-0 ${i === 0 ? 'mt-auto' : ''}`}>
-                {r.kind === 'tunnel' ? (
+                {r.kind === 'job' ? (
+                  <JobCard run={r} onCancel={() => transfers.cancel(r.id)} onDismiss={() => dropRun(r.id)} />
+                ) : r.kind === 'tunnel' ? (
                   <TunnelCard run={r} onStop={() => sshStudio.stopTunnel(r.id)} onDismiss={() => dropRun(r.id)} onRestart={() => { const tunnel = sshStudio.tunnels.find((t) => t.id === r.tunnelId); if (tunnel) { dropRun(r.id); void sshStudio.startTunnel(tunnel) } }} />
                 ) : r.kind === 'ssh' ? (
                   <TerminalCard run={r} active={studio === 'ssh' && r.id === activeShell?.id} onActivate={() => sshStudio.setActiveId(r.id)} onDisconnect={() => sshStudio.disconnect(r.id)} onForget={() => sshStudio.forgetHostKey(r.serverId)} onDismiss={() => dropRun(r.id)} onReconnect={() => { const server = sshStudio.servers.find((x) => x.id === r.serverId); if (server) { dropRun(r.id); void sshStudio.connect(server) } }} />
@@ -370,7 +392,7 @@ export function App() {
                 ) : r.kind === 'http' ? (
                   <HttpRunCard run={r} onReuse={(request) => { setStudio('api'); apiStudio.reuse(request) }} onCancel={() => apiStudio.cancel(r.id)} onDismiss={() => dropRun(r.id)} />
                 ) : (
-                  <RunCard run={r} onReuse={(sql) => { setStudio('data'); load(sql) }} onCancel={() => void cancel(r)} onDismiss={() => dropRun(r.id)} />
+                  <RunCard run={r} onReuse={(sql) => { setStudio('data'); load(sql) }} onCancel={() => void cancel(r)} onDismiss={() => dropRun(r.id)} onExport={connected[r.connectionId] ? () => void transfers.exportQuery(r, r.sql) : undefined} />
                 )}
               </div>
             ))}
@@ -441,6 +463,18 @@ export function App() {
         <div role="status" className={`rise fixed right-5 top-16 z-20 max-w-md rounded-xl border border-line bg-solid px-4 py-2 shadow-2xl ${notice.bad ? 'text-danger' : ''}`}>
           {notice.text}
         </div>
+      )}
+      {importing && here && (
+        <ImportDialog
+          title={importing.table ? `Import into ${database}.${importing.table}` : `Run a SQL file on ${here.connectionName}`}
+          script={!importing.table}
+          onClose={() => setImporting(undefined)}
+          onChoose={(skip) => {
+            setImporting(undefined)
+            if (importing.table) void transfers.importTable({ ...here, database: database! }, importing.table, skip ? 'skip' : 'rollback')
+            else void transfers.runFile(here, skip ? 'skip' : 'stop')
+          }}
+        />
       )}
       {dialog && (
         <ConnectionDialog

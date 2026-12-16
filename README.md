@@ -40,6 +40,7 @@ See [testing](docs/development/testing.md) for tests against a real MySQL server
 | `native/database-drivers` | MySQL and PostgreSQL drivers |
 | `packages/contracts` | Typed contracts and input schemas |
 | `packages/core` | Local storage and credential vault |
+| `packages/import-export` | Streaming SQL, JSON and CSV readers, writers and jobs |
 
 ## Documentation
 
@@ -47,6 +48,7 @@ See [testing](docs/development/testing.md) for tests against a real MySQL server
 - [Design language](docs/design/current.md)
 - [MySQL driver](docs/database-drivers/mysql.md)
 - [PostgreSQL driver](docs/database-drivers/postgresql.md)
+- [Import and export](docs/database-drivers/import-export.md)
 - [API Studio](docs/api-studio/overview.md)
 - [HTTP engine](native/protocol-engines/http/README.md)
 - [WebSocket engine](native/protocol-engines/websocket/README.md)

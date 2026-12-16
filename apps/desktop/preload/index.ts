@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { CHANNELS, SOCKET_EVENTS, SSH_EVENTS, type Reply } from '../../../packages/contracts/ipc.ts'
+import { CHANNELS, DATA_EVENTS, SOCKET_EVENTS, SSH_EVENTS, type Reply } from '../../../packages/contracts/ipc.ts'
 
 // Only these named calls are exposed; the renderer never sees ipcRenderer.
 const api = Object.fromEntries(
@@ -23,4 +23,5 @@ contextBridge.exposeInMainWorld('devnex', {
   ...api,
   onSocketEvents: subscribe(SOCKET_EVENTS),
   onSshEvents: subscribe(SSH_EVENTS),
+  onDataEvents: subscribe(DATA_EVENTS),
 })

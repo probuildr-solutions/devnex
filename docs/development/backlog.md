@@ -11,6 +11,7 @@
 | Second driver (PostgreSQL) | Done, see driver limits |
 | Secure credential storage | Done; verified on Windows only |
 | Automated tests | Done |
+| SQL, JSON and CSV import and export | [Done, first version](../database-drivers/import-export.md) |
 | Cross-platform build validation | Done: CI builds, tests and starts the app on Windows, Linux and macOS |
 
 ## API Studio
@@ -34,10 +35,9 @@
 
 1. Verify password saving on macOS and Linux, and run the UI test in CI
 2. API Studio: the rest of [the list](../api-studio/overview.md) (import/export, assertions, more auth)
-3. SQL, JSON and CSV import/export with streaming
-4. AI provider setup, SQL assistance, API debugging (metadata only by default)
-5. Prepared statements, editable results, schema-aware completion
-6. Application shell: settings, notifications, resizable Atlas
-7. Signing, installers, icon and updates
+3. AI provider setup, SQL assistance, API debugging (metadata only by default)
+4. Prepared statements, editable results, schema-aware completion
+5. Application shell: settings, notifications, resizable Atlas
+6. Signing, installers, icon and updates
 
 Everything in plan phases 8, 9 and 11 comes after the MVP.

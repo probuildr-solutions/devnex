@@ -6,6 +6,7 @@ import type {
 import type {
   ChmodInput, Listing, PathInput, RemoveInput, RenameInput, Server, ServerInput, StartTunnelInput, Tunnel, TunnelInput, ShellAck, ShellData, ShellInput, ShellSize,
 } from './ssh.ts'
+import type { ExportInput, ImportInput, ScriptInput } from './data.ts'
 import type { ColumnInfo, ConnectionStatus, QueryResult, TableInfo } from './driver.ts'
 
 const name = z.string().min(1).max(128)
@@ -70,6 +71,12 @@ export interface DevNexApi {
   transaction(input: z.input<typeof TxInput>): Promise<void>
   history(): Promise<HistoryEntry[]>
 
+  /** These resolve to false when the user closes the file dialog or declines. */
+  exportData(input: ExportInput): Promise<boolean>
+  importData(input: ImportInput): Promise<boolean>
+  runSqlFile(input: ScriptInput): Promise<boolean>
+  cancelJob(jobId: string): Promise<void>
+
   sendHttp(input: SendInput): Promise<HttpResponseData>
   cancelHttp(executionId: string): Promise<void>
   openSocket(input: SocketOpenInput): Promise<{ protocol: string }>
@@ -113,9 +120,11 @@ export const SOCKET_EVENTS = 'devnex:socket-events'
 
 export const SSH_EVENTS = 'devnex:ssh-events'
 
+export const DATA_EVENTS = 'devnex:data-events'
+
 export const CHANNELS: (keyof DevNexApi)[] = [
   'listProfiles', 'saveProfile', 'deleteProfile', 'testProfile', 'connect', 'disconnect',
-  'databases', 'tables', 'columns', 'query', 'cancel', 'transaction', 'history',
+  'databases', 'tables', 'columns', 'query', 'cancel', 'transaction', 'history', 'exportData', 'importData', 'runSqlFile', 'cancelJob',
   'sendHttp', 'cancelHttp', 'openSocket', 'sendSocket', 'closeSocket', 'listRequests', 'saveRequest', 'deleteRequest',
   'listEnvironments', 'saveEnvironment', 'deleteEnvironment', 'httpHistory',
   'listServers', 'saveServer', 'deleteServer', 'forgetHostKey', 'chooseKeyFile',

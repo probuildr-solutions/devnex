@@ -149,5 +149,5 @@ export function createServices({ profiles, history, vault, host, confirm, forwar
       return history.get()
     },
   } satisfies Partial<DevNexApi>
-  return services
+  return { ...services, profile: find }
 }

@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, session } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { CHANNELS, SOCKET_EVENTS, SSH_EVENTS, type HistoryEntry, type Profile, type Reply } from '../../../packages/contracts/ipc.ts'
+import { CHANNELS, DATA_EVENTS, SOCKET_EVENTS, SSH_EVENTS, type HistoryEntry, type Profile, type Reply } from '../../../packages/contracts/ipc.ts'
 import { JsonStore } from '../../../packages/core/profile-store.ts'
 import { CipherVault, WindowsVault, type Vault } from '../../../packages/core/vault.ts'
 import type { Environment, HttpHistoryEntry, SavedRequest } from '../../../packages/contracts/http.ts'
@@ -11,6 +11,7 @@ import { HostClient } from './host-client.ts'
 import { createSshServices } from './ssh-services.ts'
 import type { Server, Tunnel } from '../../../packages/contracts/ssh.ts'
 import type { KnownHostKey } from '../../../native/protocol-engines/ssh/transport.ts'
+import { createDataServices } from './data-services.ts'
 import { createServices } from './services.ts'
 import { runSmoke } from './smoke.ts'
 
@@ -70,12 +71,14 @@ function start(): void {
   if (app.isPackaged) Menu.setApplicationMenu(null)
 
   const userData = app.getPath('userData')
-  const host = new HostClient(join(dist, 'db-host', 'index.cjs'), nativePath, 'DevNex Database Host')
+  let window: BrowserWindow | undefined
+  const host = new HostClient(join(dist, 'db-host', 'index.cjs'), nativePath, 'DevNex Database Host', (events) => {
+    if (window && !window.isDestroyed()) window.webContents.send(DATA_EVENTS, events)
+  })
   const http = new HostClient(join(dist, 'http-host', 'index.cjs'), nativePath, 'DevNex HTTP Host', (events) => {
     if (window && !window.isDestroyed()) window.webContents.send(SOCKET_EVENTS, events)
   })
   const vault = createVault(userData)
-  let window: BrowserWindow | undefined
   const ssh = new HostClient(join(dist, 'ssh-host', 'index.cjs'), nativePath, 'DevNex SSH Host', (events) => {
     if (window && !window.isDestroyed()) window.webContents.send(SSH_EVENTS, events)
   })
@@ -108,7 +111,7 @@ function start(): void {
       },
     },
   })
-  const database = createServices({
+  const { profile, ...database } = createServices({
     forwarder,
     profiles: new JsonStore<Profile[]>(join(userData, 'connections.json'), []),
     history: new JsonStore<HistoryEntry[]>(join(userData, 'history.json'), []),
@@ -132,6 +135,37 @@ function start(): void {
       http,
     }),
     ...remote,
+    ...createDataServices({
+      profile,
+      host,
+      dialogs: {
+        async confirm(message, detail, action) {
+          if (testFiles) return true
+          const { response } = await dialog.showMessageBox(window!, {
+            type: 'warning', message, detail, buttons: ['Cancel', action], defaultId: 0, cancelId: 0,
+          })
+          return response === 1
+        },
+        async pickExport(name) {
+          if (testFiles) return join(testFiles, `${name}.${process.env.DEVNEX_TEST_FORMAT ?? 'csv'}`)
+          const { filePath } = await dialog.showSaveDialog(window!, {
+            title: 'Export', defaultPath: `${name}.csv`,
+            filters: [{ name: 'CSV', extensions: ['csv'] }, { name: 'JSON', extensions: ['json'] }, { name: 'SQL', extensions: ['sql'] }],
+          })
+          return filePath || null
+        },
+        async pickImport(kind) {
+          if (testFiles) return join(testFiles, kind === 'script' ? 'script.sql' : 'import.csv')
+          const { filePaths } = await dialog.showOpenDialog(window!, {
+            title: kind === 'script' ? 'Run SQL file' : 'Import CSV or JSON', properties: ['openFile'],
+            filters: kind === 'script'
+              ? [{ name: 'SQL', extensions: ['sql'] }]
+              : [{ name: 'CSV or JSON', extensions: ['csv', 'tsv', 'json', 'ndjson', 'jsonl'] }],
+          })
+          return filePaths[0] ?? null
+        },
+      },
+    }),
   }
 
   for (const channel of CHANNELS) {

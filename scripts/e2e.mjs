@@ -1,7 +1,7 @@
 // Drives the real UI over the DevTools protocol against a live MySQL server.
 // Usage: DEVNEX_PASSWORD=... [DEVNEX_ENGINE=mysql|postgresql] [DEVNEX_PORT=...] [DEVNEX_APP=path/to/DevNex.exe] node scripts/e2e.mjs
 import { spawn } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -20,6 +20,11 @@ const userData = mkdtempSync(join(tmpdir(), 'devnex-e2e-'))
 const env = { ...process.env }
 delete env.ELECTRON_RUN_AS_NODE
 delete env.DEVNEX_PASSWORD
+// Answers the file dialogs in unpackaged builds.
+const files = mkdtempSync(join(tmpdir(), 'devnex-e2e-files-'))
+env.DEVNEX_TEST_FILES = files
+writeFileSync(join(files, 'import.csv'), 'id,name\n2,second\n3,"third, quoted"\n')
+writeFileSync(join(files, 'script.sql'), "INSERT INTO devnex_e2e.items VALUES (4, 'from; script');\nINSERT INTO devnex_e2e.items VALUES (4, 'duplicate');\n")
 const flags = ['--remote-debugging-port=9334', `--user-data-dir=${userData}`]
 const app = spawn(packaged ?? createRequire(import.meta.url)('electron'), packaged ? flags : ['.', ...flags], { env })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -64,6 +69,49 @@ async function screenshot(name) {
   await sleep(400) // let colour transitions finish
   const { result } = await send('Page.captureScreenshot')
   writeFileSync(join(process.env.DEVNEX_SHOTS, `${name}.png`), Buffer.from(result.data, 'base64'))
+}
+
+const exported = (name) => readFileSync(join(files, name), 'utf8')
+
+async function transfers() {
+  const query = (sql) => evaluate(`window.devnex.listProfiles().then((all) => window.devnex.query({ connectionId: all[0].id, executionId: crypto.randomUUID(), sql: ${JSON.stringify(sql)} }))`)
+  await query(engine === 'postgresql' ? 'DROP SCHEMA IF EXISTS devnex_e2e CASCADE' : 'DROP DATABASE IF EXISTS devnex_e2e')
+  await query(engine === 'postgresql' ? 'CREATE SCHEMA devnex_e2e' : 'CREATE DATABASE devnex_e2e')
+  await query('CREATE TABLE devnex_e2e.items (id INT PRIMARY KEY, name VARCHAR(64))')
+  await query("INSERT INTO devnex_e2e.items VALUES (1, 'first')")
+  await click('[aria-label="Database explorer"] [title=Refresh]')
+  await until('new namespace appears', `!!document.querySelector('[data-database=devnex_e2e]')`)
+  await click('[data-database=devnex_e2e]')
+  await until('its table appears', `!!document.querySelector('[title="Export items"]')`)
+
+  const finished = (label, summary) =>
+    until(label, `(() => {
+      const card = [...document.querySelectorAll('[aria-label="Run stream"] article')].at(-1)
+      return card?.querySelector('[data-status]')?.textContent === 'Done' && card.querySelector('[data-summary]').textContent.startsWith(${JSON.stringify(summary)})
+    })()`)
+  await click('[title="Export items"]')
+  await finished('table exports', '1 row(s)')
+  if (exported('items.csv') !== 'id,name\r\n1,first\r\n') throw new Error('Unexpected export: ' + exported('items.csv'))
+  console.log('ok  exported file is correct')
+
+  await click('[title="Import into items"]')
+  await click('[role=dialog] button', 'Choose file')
+  await finished('CSV imports', '2 row(s)')
+  await click('[title="Run a SQL file"]')
+  await evaluate(`document.querySelector('[role=dialog] input[value=skip]').click()`)
+  await click('[role=dialog] button', 'Choose file')
+  await finished('SQL file runs and reports the bad statement', '1 statement(s) · 1 skipped')
+  await screenshot('transfers')
+
+  await click('[title="Query first 100 rows of items"]')
+  await until('query result can be exported', `!!document.querySelector('[title="Run again and save every row to a file"]')`)
+  await evaluate(`[...document.querySelectorAll('[title="Run again and save every row to a file"]')].at(-1).click()`)
+  await finished('query result exports', '4 row(s)')
+  if (!exported('query.csv').includes('"third, quoted"') || !exported('query.csv').includes('from; script')) {
+    throw new Error('Unexpected export: ' + exported('query.csv'))
+  }
+  console.log('ok  imported rows are all there')
+  await query(engine === 'postgresql' ? 'DROP SCHEMA devnex_e2e CASCADE' : 'DROP DATABASE devnex_e2e')
 }
 
 try {
@@ -116,6 +164,7 @@ try {
   await click('[title="Toggle theme"]')
   await screenshot('light')
   await click('[title="Toggle theme"]')
+  if (!packaged) await transfers()
   await click('[title="Connection options"]')
   await click('button.row', 'Delete')
   await until('profile and secret removed', `!document.querySelector('button[data-connection]')`)
@@ -132,4 +181,5 @@ try {
   app.kill()
   await sleep(1000)
   rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
+  rmSync(files, { recursive: true, force: true })
 }

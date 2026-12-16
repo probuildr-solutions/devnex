@@ -3,6 +3,7 @@ import { MySqlDriver } from '../../../native/database-drivers/mysql/driver.ts'
 import type { MySqlConfig } from '../../../native/database-drivers/mysql/connection.ts'
 import { PostgresDriver } from '../../../native/database-drivers/postgresql/driver.ts'
 import type { Engine } from '../../../packages/contracts/ipc.ts'
+import { cancelJob, startJob, type JobRequest } from './jobs.ts'
 import type { DatabaseDriver, QueryRequest, QueryResult } from '../../../packages/contracts/driver.ts'
 
 export interface HostRequest {
@@ -12,6 +13,8 @@ export interface HostRequest {
 }
 
 const drivers = new Map<string, DatabaseDriver>()
+/** What each open connection was made with, so a transfer can open its own session. */
+const configs = new Map<string, Config>()
 
 type Config = MySqlConfig & { engine?: Engine }
 const create = (engine?: Engine): DatabaseDriver => (engine === 'postgresql' ? new PostgresDriver() : new MySqlDriver())
@@ -52,16 +55,25 @@ const methods: Record<string, (p: any) => Promise<unknown>> = {
     const next = create(engine)
     await next.connect(config)
     drivers.set(connectionId, next)
+    configs.set(connectionId, { ...config, engine })
     return next.testConnection()
   },
   async disconnect({ connectionId }) {
     const found = drivers.get(connectionId)
     drivers.delete(connectionId)
+    configs.delete(connectionId)
     await found?.disconnect()
   },
   databases: async ({ connectionId }) => driver(connectionId).listNamespaces(),
   tables: async ({ connectionId, database }) => driver(connectionId).listTables(database),
   columns: async ({ connectionId, database, table }) => driver(connectionId).listColumns(database, table),
+  async job({ connectionId, request }: { connectionId: string; request: JobRequest }) {
+    const open = driver(connectionId)
+    const { engine = 'mysql', ...config } = configs.get(connectionId)!
+    if (request.kind === 'import') request.columns = await open.listColumns(request.database!, request.table)
+    startJob(engine, config, request)
+  },
+  cancelJob: async ({ jobId }) => cancelJob(jobId),
   async query({ connectionId, ...request }: QueryRequest & { connectionId: string }) {
     return displayable(await driver(connectionId).executeQuery(request))
   },

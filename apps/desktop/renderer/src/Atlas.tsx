@@ -3,11 +3,13 @@ import { useCallback, useEffect, useState } from 'react'
 import type { ColumnInfo, TableInfo } from '../../../../packages/contracts/driver.ts'
 import { api } from './api.ts'
 
-function TableCard({ connectionId, database, table, onPreview }: {
+function TableCard({ connectionId, database, table, onPreview, onExport, onImport }: {
   connectionId: string
   database: string
   table: TableInfo
   onPreview(database: string, table: string): void
+  onExport(table: string): void
+  onImport(table: string): void
 }) {
   const [columns, setColumns] = useState<ColumnInfo[]>()
   const [open, setOpen] = useState(false)
@@ -31,6 +33,8 @@ function TableCard({ connectionId, database, table, onPreview }: {
           <span className="truncate">{table.name}</span>
           {table.type === 'view' && <span className="rounded-full border border-line px-1.5 text-[10px] text-muted">view</span>}
         </button>
+        <button className="ghost px-1.5" title={`Export ${table.name}`} onClick={() => onExport(table.name)}>⤓</button>
+        {table.type === 'table' && <button className="ghost px-1.5" title={`Import into ${table.name}`} onClick={() => onImport(table.name)}>⤒</button>}
         <button className="ghost mr-1 text-accent" title={`Query first 100 rows of ${table.name}`} onClick={() => onPreview(database, table.name)}>▶</button>
       </div>
       {open && (
@@ -51,11 +55,14 @@ function TableCard({ connectionId, database, table, onPreview }: {
   )
 }
 
-export function Atlas({ connectionId, database, onDatabase, onPreview }: {
+export function Atlas({ connectionId, database, onDatabase, onPreview, onExport, onImport, onRunFile }: {
   connectionId: string
   database?: string
   onDatabase(name: string): void
   onPreview(database: string, table: string): void
+  onExport(table: string): void
+  onImport(table: string): void
+  onRunFile(): void
 }) {
   const [databases, setDatabases] = useState<string[]>()
   const [tables, setTables] = useState<TableInfo[]>()
@@ -83,6 +90,7 @@ export function Atlas({ connectionId, database, onDatabase, onPreview }: {
     <aside className="glass rise flex w-72 shrink-0 flex-col gap-2 overflow-hidden p-3" aria-label="Database explorer">
       <div className="flex items-center">
         <h2 className="flex-1 text-sm font-semibold">Atlas</h2>
+        <button className="ghost" title="Run a SQL file" onClick={onRunFile}>Run file…</button>
         <button className="ghost" title="Refresh" onClick={() => setVersion((v) => v + 1)}>⟳</button>
       </div>
       {error && <p className="text-danger">{error}</p>}
@@ -104,7 +112,7 @@ export function Atlas({ connectionId, database, onDatabase, onPreview }: {
           <input className="field" placeholder={`Find in ${database}`} value={filter} onChange={(e) => setFilter(e.target.value)} />
           <div className="min-h-0 flex-1 space-y-1 overflow-auto">
             {shown?.map((t) => (
-              <TableCard key={`${database}.${t.name}.${version}`} connectionId={connectionId} database={database} table={t} onPreview={onPreview} />
+              <TableCard key={`${database}.${t.name}.${version}`} connectionId={connectionId} database={database} table={t} onPreview={onPreview} onExport={onExport} onImport={onImport} />
             ))}
             {shown?.length === 0 && <p className="text-muted">No tables match.</p>}
           </div>
