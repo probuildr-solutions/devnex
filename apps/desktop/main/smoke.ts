@@ -4,7 +4,7 @@ import { app, type BrowserWindow } from 'electron'
 import { writeFileSync } from 'node:fs'
 import type { HostClient } from './host-client.ts'
 
-export async function runSmoke(window: BrowserWindow, host: HostClient): Promise<void> {
+export async function runSmoke(window: BrowserWindow, host: HostClient, http: HostClient): Promise<void> {
   setTimeout(() => {
     console.error('smoke: timed out')
     app.exit(1)
@@ -30,13 +30,16 @@ export async function runSmoke(window: BrowserWindow, host: HostClient): Promise
     const code = await host
       .call('test', { host: '127.0.0.1', port: 1, user: 'x', password: '', connectTimeoutMs: 5000 })
       .then(() => 'connected', (e) => e.code)
-    console.log('smoke:', JSON.stringify({ ...ui, hostError: code, problems }))
+    const httpCode = await http
+      .call('send', { executionId: 'smoke', request: { method: 'GET', url: 'http://127.0.0.1:1/', timeoutMs: 5000 } })
+      .then(() => 'connected', (e) => e.code)
+    console.log('smoke:', JSON.stringify({ ...ui, hostError: code, httpError: httpCode, problems }))
     if (process.env.DEVNEX_SCREENSHOT) {
       window.showInactive()
       await new Promise((r) => setTimeout(r, 1500))
       writeFileSync(process.env.DEVNEX_SCREENSHOT, (await window.webContents.capturePage()).toPNG())
     }
-    const ok = ui.heading === 'DevNex' && ui.editor && !ui.nodeLeak && code === 'ECONNREFUSED' && !problems.length
+    const ok = ui.heading === 'DevNex' && ui.editor && !ui.nodeLeak && code === 'ECONNREFUSED' && httpCode === 'ECONNREFUSED' && !problems.length
     app.exit(ok ? 0 : 1)
   } catch (error) {
     console.error('smoke:', error)

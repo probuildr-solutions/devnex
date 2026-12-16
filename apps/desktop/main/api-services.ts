@@ -1,0 +1,165 @@
+// API Studio services: variables, secrets, saved requests and history.
+import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import {
+  EnvironmentInput, SavedRequestInput, SendInput,
+  type Environment, type HttpHistoryEntry, type HttpResponseData, type RequestSpec, type SavedRequest,
+} from '../../../packages/contracts/http.ts'
+import type { DevNexApi } from '../../../packages/contracts/ipc.ts'
+import type { JsonStore } from '../../../packages/core/profile-store.ts'
+import type { Vault } from '../../../packages/core/vault.ts'
+
+export interface ApiDeps {
+  requests: JsonStore<SavedRequest[]>
+  environments: JsonStore<Environment[]>
+  httpHistory: JsonStore<HttpHistoryEntry[]>
+  vault: Vault
+  http: { call<T>(method: string, params: unknown): Promise<T> }
+}
+
+type ApiMethods = Pick<DevNexApi,
+  'sendHttp' | 'cancelHttp' | 'listRequests' | 'saveRequest' | 'deleteRequest' |
+  'listEnvironments' | 'saveEnvironment' | 'deleteEnvironment' | 'httpHistory'>
+
+const secretKey = (environment: string, name: string) => `env:${environment}:${name}`
+const SENSITIVE_HEADER = /^(authorization|proxy-authorization|cookie)$|api[-_]?key|token|secret/i
+/** True when a value holds no literal text beyond variables, optionally after a scheme word. */
+const onlyVariables = (value: string) => /^\s*((Bearer|Basic|Token)\s+)?(\{\{[^{}]+\}\}\s*)*$/i.test(value)
+
+/** What is safe to write to disk: literal credentials are blanked, {{variables}} are kept. */
+export function scrub(request: RequestSpec): RequestSpec {
+  const keep = (value: string) => (onlyVariables(value) ? value : '')
+  const { auth } = request
+  return {
+    ...request,
+    headers: request.headers.map(([n, v]) => [n, SENSITIVE_HEADER.test(n) ? keep(v) : v]),
+    auth:
+      auth.type === 'bearer' ? { ...auth, token: keep(auth.token) }
+      : auth.type === 'basic' ? { ...auth, password: keep(auth.password) }
+      : auth,
+  }
+}
+
+/** Replaces {{name}} and builds what goes on the wire. */
+export function resolve(request: RequestSpec, lookup: (name: string) => string | undefined) {
+  const missing = new Set<string>()
+  const fill = (text: string) =>
+    text.replace(/\{\{\s*([A-Za-z_][A-Za-z0-9_.-]*)\s*\}\}/g, (all, name: string) => {
+      const value = lookup(name)
+      if (value === undefined) missing.add(name)
+      return value ?? all
+    })
+
+  const headers: [string, string][] = request.headers
+    .filter(([n]) => n.trim())
+    .map(([n, v]) => [fill(n.trim()), fill(v)])
+  const has = (name: string) => headers.some(([n]) => n.toLowerCase() === name)
+  const { auth } = request
+  if (auth.type !== 'none' && !has('authorization')) {
+    const value = auth.type === 'bearer'
+      ? `Bearer ${fill(auth.token)}`
+      : `Basic ${Buffer.from(`${fill(auth.username)}:${fill(auth.password)}`, 'utf8').toString('base64')}`
+    headers.push(['Authorization', value])
+  }
+  const types = { json: 'application/json', text: 'text/plain; charset=utf-8', form: 'application/x-www-form-urlencoded' }
+  if (request.bodyType !== 'none' && !has('content-type')) headers.push(['Content-Type', types[request.bodyType]])
+
+  const wire = {
+    method: request.method,
+    url: fill(request.url.trim()),
+    headers,
+    body: request.bodyType === 'none' ? undefined : fill(request.body),
+    followRedirects: request.followRedirects,
+    verifyTls: request.verifyTls,
+  }
+  if (missing.size) throw new Error(`No value for ${[...missing].join(', ')} in the selected environment`)
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(wire.url)) wire.url = `http://${wire.url}`
+  return wire
+}
+
+export function createApiServices({ requests, environments, httpHistory, vault, http }: ApiDeps): ApiMethods {
+  const environment = (id: string): Environment => {
+    const found = environments.get().find((e) => e.id === id)
+    if (!found) throw new Error('Unknown environment')
+    return found
+  }
+
+  return {
+    async sendHttp(input) {
+      const { executionId, environmentId, request } = SendInput.parse(input)
+      const env = environmentId ? environment(environmentId) : undefined
+      const wire = resolve(request, (name) => {
+        const variable = env?.variables.find((v) => v.name === name)
+        if (!variable) return undefined
+        return variable.secret ? (vault.get(secretKey(env!.id, name)) ?? undefined) : variable.value
+      })
+      const started = Date.now()
+      // History keeps the template, so secrets filled in from variables never reach it.
+      const record = (status?: number) =>
+        httpHistory.set(
+          [{ at: new Date(started).toISOString(), request: scrub(request), status, durationMs: Date.now() - started },
+            ...httpHistory.get()].slice(0, 200),
+        )
+      try {
+        const response = await http.call<HttpResponseData>('send', { executionId, request: wire })
+        record(response.status)
+        return response
+      } catch (error) {
+        record()
+        throw error
+      }
+    },
+    async cancelHttp(id) {
+      await http.call('cancel', { executionId: z.uuid().parse(id) })
+    },
+
+    async listRequests() {
+      return requests.get()
+    },
+    async saveRequest(input) {
+      const { id, request, ...fields } = SavedRequestInput.parse(input)
+      const saved: SavedRequest = { ...fields, id: id ?? randomUUID(), request: scrub(request) }
+      requests.set([...requests.get().filter((r) => r.id !== saved.id), saved])
+      return saved
+    },
+    async deleteRequest(id) {
+      requests.set(requests.get().filter((r) => r.id !== z.uuid().parse(id)))
+    },
+
+    async listEnvironments() {
+      return environments.get()
+    },
+    async saveEnvironment(input) {
+      const { id: given, name, variables } = EnvironmentInput.parse(input)
+      const existing = given ? environment(given) : undefined
+      const id = existing?.id ?? randomUUID()
+      if (new Set(variables.map((v) => v.name)).size !== variables.length) {
+        throw new Error('Variable names must be unique')
+      }
+      const wasSecret = new Set(existing?.variables.filter((v) => v.secret).map((v) => v.name))
+      for (const variable of variables) {
+        if (variable.secret && variable.value) vault.set(secretKey(id, variable.name), variable.value)
+      }
+      // Drop secrets that were removed, renamed or made public.
+      for (const old of wasSecret) {
+        if (!variables.some((v) => v.name === old && v.secret)) vault.delete(secretKey(id, old))
+      }
+      const saved: Environment = {
+        id, name,
+        variables: variables.map((v) => ({ ...v, value: v.secret ? '' : v.value })),
+      }
+      environments.set(
+        existing ? environments.get().map((e) => (e.id === id ? saved : e)) : [...environments.get(), saved],
+      )
+      return saved
+    },
+    async deleteEnvironment(raw) {
+      const found = environment(z.uuid().parse(raw))
+      for (const v of found.variables) if (v.secret) vault.delete(secretKey(found.id, v.name))
+      environments.set(environments.get().filter((e) => e.id !== found.id))
+    },
+    async httpHistory() {
+      return httpHistory.get()
+    },
+  }
+}

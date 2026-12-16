@@ -8,6 +8,14 @@ npm run build
 npm test
 ```
 
+## API Studio in the real UI
+
+Starts its own local server, so nothing else is needed:
+
+```powershell
+npm run e2e:api
+```
+
 ## Against a real MySQL server
 
 The integration tests create and drop a database `devnex_it` and a user `devnex_it`, so use a

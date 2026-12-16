@@ -24,7 +24,7 @@ const sameTarget = (a: Target, b: Target) =>
   a.engine === b.engine && a.host === b.host && a.port === b.port && a.user === b.user && a.tls === b.tls &&
   a.allowPublicKeyRetrieval === b.allowPublicKeyRetrieval
 
-export function createServices({ profiles, history, vault, host, confirm }: ServiceDeps): DevNexApi {
+export function createServices({ profiles, history, vault, host, confirm }: ServiceDeps) {
   // Profiles saved before there was a second engine are MySQL.
   const all = (): Profile[] => profiles.get().map((p) => ({ ...p, engine: p.engine ?? 'mysql' }))
 
@@ -36,7 +36,7 @@ export function createServices({ profiles, history, vault, host, confirm }: Serv
 
   const toConfig = ({ id: _, name: __, ...rest }: Profile, password: string) => ({ ...rest, password })
 
-  return {
+  const services = {
     async listProfiles() {
       return all()
     },
@@ -116,5 +116,6 @@ export function createServices({ profiles, history, vault, host, confirm }: Serv
     async history() {
       return history.get()
     },
-  }
+  } satisfies Partial<DevNexApi>
+  return services
 }

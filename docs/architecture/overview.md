@@ -10,6 +10,9 @@ Database host (utility process): MySQL and PostgreSQL sessions
 Database server                       C++ addon (framing, row decoding)
 ```
 
+API requests take the same path through a second utility process, the HTTP host, which runs the
+[HTTP engine](../../native/protocol-engines/http/README.md).
+
 ## Decisions
 
 **ADR-1: Sockets and authentication in TypeScript, parsing in C++.**
@@ -27,8 +30,8 @@ which keeps the encryption key in Keychain or Secret Service. This differs sligh
 when Linux has no Secret Service.
 
 **ADR-4: Local metadata is JSON with atomic replace.**
-Enough for profiles and 200 history entries. Re-evaluate (SQLite) when collections arrive; an
-in-house SQLite driver is on the plan and could serve both.
+Enough for profiles and 200 history entries. Saved requests and environments use it too.
+Re-evaluate (SQLite) when collections grow or are imported; an in-house SQLite driver is on the plan.
 
 **ADR-5: Node-API via `node-addon-api`, built with CMake (`cmake-js`).**
 The binary is ABI-stable, so the same build loads in Node (tests) and Electron.

@@ -1,5 +1,8 @@
 // Contract between renderer, main process and database host. All renderer input is validated with these.
 import { z } from 'zod'
+import type {
+  Environment, EnvironmentInput, HttpHistoryEntry, HttpResponseData, SavedRequest, SavedRequestInput, SendInput,
+} from './http.ts'
 import type { ColumnInfo, ConnectionStatus, QueryResult, TableInfo } from './driver.ts'
 
 const name = z.string().min(1).max(128)
@@ -61,11 +64,23 @@ export interface DevNexApi {
   cancel(ref: z.input<typeof CancelRef>): Promise<void>
   transaction(input: z.input<typeof TxInput>): Promise<void>
   history(): Promise<HistoryEntry[]>
+
+  sendHttp(input: SendInput): Promise<HttpResponseData>
+  cancelHttp(executionId: string): Promise<void>
+  listRequests(): Promise<SavedRequest[]>
+  saveRequest(input: SavedRequestInput): Promise<SavedRequest>
+  deleteRequest(id: string): Promise<void>
+  listEnvironments(): Promise<Environment[]>
+  saveEnvironment(input: EnvironmentInput): Promise<Environment>
+  deleteEnvironment(id: string): Promise<void>
+  httpHistory(): Promise<HttpHistoryEntry[]>
 }
 
 export const CHANNELS: (keyof DevNexApi)[] = [
   'listProfiles', 'saveProfile', 'deleteProfile', 'testProfile', 'connect', 'disconnect',
   'databases', 'tables', 'columns', 'query', 'cancel', 'transaction', 'history',
+  'sendHttp', 'cancelHttp', 'listRequests', 'saveRequest', 'deleteRequest',
+  'listEnvironments', 'saveEnvironment', 'deleteEnvironment', 'httpHistory',
 ]
 
 export type Reply<T> = { ok: true; value: T } | { ok: false; error: { message: string; code: string } }

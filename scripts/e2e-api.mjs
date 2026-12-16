@@ -1,0 +1,151 @@
+// Drives API Studio in the real UI over the DevTools protocol against a local server.
+// Usage: [DEVNEX_APP=path/to/DevNex.exe] [DEVNEX_SHOTS=dir] node scripts/e2e-api.mjs
+import { spawn } from 'node:child_process'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import http from 'node:http'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const SECRET = 'e2e-secret-token'
+const api = http.createServer((req, res) => {
+  if (req.url === '/slow') return
+  const ok = req.headers.authorization === `Bearer ${SECRET}`
+  res.writeHead(ok ? 200 : 401, { 'content-type': 'application/json' })
+  res.end(JSON.stringify({ path: req.url, authorised: ok }))
+})
+await new Promise((r) => api.listen(0, '127.0.0.1', r))
+const base = `127.0.0.1:${api.address().port}`
+
+const packaged = process.env.DEVNEX_APP
+const userData = mkdtempSync(join(tmpdir(), 'devnex-e2e-api-'))
+const env = { ...process.env }
+delete env.ELECTRON_RUN_AS_NODE
+const flags = ['--remote-debugging-port=9335', `--user-data-dir=${userData}`]
+const app = spawn(packaged ?? createRequire(import.meta.url)('electron'), packaged ? flags : ['.', ...flags], { env })
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+let socket
+let id = 0
+const pending = new Map()
+const send = (method, params = {}) =>
+  new Promise((resolve) => {
+    pending.set(++id, resolve)
+    socket.send(JSON.stringify({ id, method, params }))
+  })
+
+async function evaluate(expression) {
+  const reply = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
+  if (reply.result.exceptionDetails) throw new Error(reply.result.exceptionDetails.exception?.description ?? expression)
+  return reply.result.result.value
+}
+
+async function until(label, expression) {
+  for (let i = 0; i < 100; i++) {
+    if (await evaluate(expression)) return console.log(`ok  ${label}`)
+    await sleep(100)
+  }
+  throw new Error(`Timed out: ${label}\n${await evaluate('document.body.innerText')}`)
+}
+
+const click = (selector, text) =>
+  evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})]
+    .find((e) => !${JSON.stringify(text ?? '')} || e.textContent.includes(${JSON.stringify(text ?? '')})).click()`)
+
+/** Sets a React-controlled input, textarea or select. */
+const set = (selector, value, index = 0) =>
+  evaluate(`(() => {
+    const el = document.querySelectorAll(${JSON.stringify(selector)})[${index}]
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, ${JSON.stringify(value)})
+    el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
+  })()`)
+
+async function screenshot(name) {
+  if (!process.env.DEVNEX_SHOTS) return
+  await sleep(400)
+  const { result } = await send('Page.captureScreenshot')
+  writeFileSync(join(process.env.DEVNEX_SHOTS, `${name}.png`), Buffer.from(result.data, 'base64'))
+}
+
+const card = (n) => `document.querySelectorAll('article')[${n}]`
+
+try {
+  let target
+  for (let i = 0; i < 100 && !target; i++) {
+    await sleep(200)
+    target = await fetch('http://127.0.0.1:9335/json')
+      .then((r) => r.json())
+      .then((list) => list.find((t) => t.type === 'page'), () => undefined)
+  }
+  socket = new WebSocket(target.webSocketDebuggerUrl)
+  socket.onmessage = ({ data }) => {
+    const message = JSON.parse(data)
+    pending.get(message.id)?.(message)
+  }
+  await new Promise((r) => (socket.onopen = r))
+
+  await until('window loaded', `!!document.querySelector('h1')`)
+  await click('[data-studio=api]')
+  await until('API studio shows', `!!document.querySelector('[aria-label=URL]')`)
+
+  await click('[title="New environment"]')
+  await set('[aria-label="Environment name"]', 'E2E')
+  await set('[aria-label="Variable value"]', base)
+  await click('[role=dialog] button', '+ Variable')
+  await set('[aria-label="Variable name"]', 'token', 1)
+  await evaluate(`document.querySelectorAll('[role=dialog] input[type=checkbox]')[1].click()`)
+  await set('[aria-label="Variable value"]', SECRET, 1)
+  await click('[role=dialog] button[type=submit]')
+  await until('environment saved and selected', `document.querySelector('[data-environment][aria-pressed=true]')?.textContent.includes('E2E')`)
+
+  await set('[aria-label=URL]', '{{base}}/users')
+  await click('[aria-label=Composer] button', 'auth')
+  await set('[aria-label=Authentication]', 'bearer')
+  await set('[aria-label=Token]', '{{token}}')
+  await click('[aria-label=Composer] button', 'Send')
+  await until('response card shows 200', `${card(0)}?.querySelector('[data-status]')?.textContent.startsWith('200')`)
+  await until('secret variable reached the server', `${card(0)}.querySelector('[data-body]').textContent.includes('"authorised": true')`)
+  await screenshot('api-response')
+
+  await click('[aria-label=Composer] button', 'Save')
+  await set('[aria-label="Request name"]', 'List users')
+  await set('[aria-label="Collection"]', 'Demo')
+  await click('[aria-label="Save request"] button[type=submit]')
+  await until('request saved to the Atlas', `document.querySelector('[aria-label="Saved requests"]').textContent.includes('List users')`)
+
+  await set('[aria-label=URL]', '{{base}}/slow')
+  await click('[aria-label=Composer] button', 'Send')
+  await until('slow request can be cancelled', `${card(1)}?.textContent.includes('Cancel')`)
+  await click('article button', 'Cancel')
+  await until('request cancelled', `${card(1)}.textContent.includes('Request cancelled')`)
+
+  await click('[data-saved]')
+  await until('saved request reloads', `document.querySelector('[aria-label=URL]').value === '{{base}}/users'`)
+  await click('[aria-label=Composer] button', 'History')
+  await until('history recorded', `document.querySelector('[aria-label=History]')?.textContent.includes('{{base}}/slow')`)
+  await click('[aria-label=Composer] button', 'History')
+
+  const stored = readdirSync(userData).filter((f) => f.endsWith('.json'))
+    .map((f) => readFileSync(join(userData, f), 'utf8')).join()
+  if (!stored.includes('{{token}}') || stored.includes(SECRET)) throw new Error('Secret handling on disk is wrong')
+  console.log('ok  no secret on disk')
+
+  await click('[title="Toggle theme"]')
+  await screenshot('api-light')
+  await click('[title="Toggle theme"]')
+  console.log('API E2E passed')
+} catch (error) {
+  console.error(error.message)
+  process.exitCode = 1
+} finally {
+  // Secrets live in the OS store, not the temporary directory: always remove them.
+  if (socket?.readyState === WebSocket.OPEN) {
+    await evaluate('window.devnex.listEnvironments().then((all) => Promise.all(all.map((e) => window.devnex.deleteEnvironment(e.id))))').catch(() => {})
+  }
+  socket?.close()
+  app.kill()
+  api.closeAllConnections()
+  api.close()
+  await sleep(1000)
+  rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
+}

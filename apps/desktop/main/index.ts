@@ -4,6 +4,9 @@ import { pathToFileURL } from 'node:url'
 import { CHANNELS, type HistoryEntry, type Profile, type Reply } from '../../../packages/contracts/ipc.ts'
 import { JsonStore } from '../../../packages/core/profile-store.ts'
 import { CipherVault, WindowsVault, type Vault } from '../../../packages/core/vault.ts'
+import type { Environment, HttpHistoryEntry, SavedRequest } from '../../../packages/contracts/http.ts'
+import type { DevNexApi } from '../../../packages/contracts/ipc.ts'
+import { createApiServices } from './api-services.ts'
 import { HostClient } from './host-client.ts'
 import { createServices } from './services.ts'
 import { runSmoke } from './smoke.ts'
@@ -62,12 +65,14 @@ function start(): void {
   if (app.isPackaged) Menu.setApplicationMenu(null)
 
   const userData = app.getPath('userData')
-  const host = new HostClient(join(dist, 'db-host', 'index.cjs'), nativePath)
+  const host = new HostClient(join(dist, 'db-host', 'index.cjs'), nativePath, 'DevNex Database Host')
+  const http = new HostClient(join(dist, 'http-host', 'index.cjs'), nativePath, 'DevNex HTTP Host')
+  const vault = createVault(userData)
   let window: BrowserWindow | undefined
-  const services = createServices({
+  const database = createServices({
     profiles: new JsonStore<Profile[]>(join(userData, 'connections.json'), []),
     history: new JsonStore<HistoryEntry[]>(join(userData, 'history.json'), []),
-    vault: createVault(userData),
+    vault,
     host,
     async confirm(message, detail) {
       const { response } = await dialog.showMessageBox(window!, {
@@ -76,6 +81,17 @@ function start(): void {
       return response === 1
     },
   })
+
+  const services: DevNexApi = {
+    ...database,
+    ...createApiServices({
+      requests: new JsonStore<SavedRequest[]>(join(userData, 'requests.json'), []),
+      environments: new JsonStore<Environment[]>(join(userData, 'environments.json'), []),
+      httpHistory: new JsonStore<HttpHistoryEntry[]>(join(userData, 'http-history.json'), []),
+      vault,
+      http,
+    }),
+  }
 
   for (const channel of CHANNELS) {
     ipcMain.handle(`devnex:${channel}`, async (event, argument: unknown): Promise<Reply<unknown>> => {
@@ -97,8 +113,11 @@ function start(): void {
   app.on('activate', () => {
     if (!BrowserWindow.getAllWindows().length) window = createWindow()
   })
-  app.on('will-quit', () => host.stop())
-  if (smoke) void runSmoke(window, host)
+  app.on('will-quit', () => {
+    host.stop()
+    http.stop()
+  })
+  if (smoke) void runSmoke(window, host, http)
 }
 
 void app.whenReady().then(start)

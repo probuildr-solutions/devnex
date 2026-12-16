@@ -9,6 +9,8 @@
 - A saved password is dropped if a profile's host, port, user or TLS settings change
 - Server data is bounds-checked in the native parser; `LOCAL INFILE` requests are refused
 - RSA key retrieval over plaintext is opt-in
+- API requests: header injection refused, response parsing bounds-checked, decompression capped,
+  credentials not carried across origins on redirect, secret variables kept in the OS credential store
 - Confirmation dialog for `DROP`, `TRUNCATE`, `ALTER ... DROP`, and `DELETE`/`UPDATE` without `WHERE`
   (a safety net, not an access control)
 
@@ -19,6 +21,8 @@
 | Active network attacker | `preferred` and `required` TLS do not check certificates. Use `verify`. |
 | Local malware as the same user | Can read the OS credential store. |
 | Query history | SQL text is stored unencrypted, apart from statements mentioning passwords. |
+| Secrets typed into an API request | Auth fields and credential-like headers are blanked before saving, but a secret written literally in a URL or body is stored in history and saved requests. Use a secret variable. |
+| API responses | Held in memory only; anything the server returns is shown on screen. |
 | Tampered build | No code signing, notarisation or update channel yet. |
 
 ## Not yet done

@@ -13,10 +13,17 @@
 | Automated tests | Done |
 | Cross-platform build validation | Done: CI builds, tests and starts the app on Windows, Linux and macOS |
 
+## API Studio
+
+| Item | Status |
+| --- | --- |
+| In-house HTTP/1.1 and HTTPS engine | Done, see engine limits |
+| Requests, environments, saved requests, history | Done, first version |
+
 ## Remaining MVP (plan section 11.1), in suggested order
 
 1. Verify password saving on macOS and Linux, and run the UI test in CI
-2. API Studio: in-house HTTP/1.1 engine, then requests, collections, environments
+2. API Studio: the rest of [the list](../api-studio/overview.md) (import/export, assertions, more auth)
 3. API Studio: WebSocket
 4. SSH and SFTP, plus SSH tunnelling for database connections (audited crypto required)
 5. SQL, JSON and CSV import/export with streaming

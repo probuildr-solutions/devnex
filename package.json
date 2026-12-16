@@ -16,7 +16,8 @@
     "smoke": "node scripts/smoke.mjs",
     "package": "npm run build && electron-builder --dir",
     "test:integration": "vitest run tests/integration",
-    "e2e": "node scripts/e2e.mjs"
+    "e2e": "node scripts/e2e.mjs",
+    "e2e:api": "node scripts/e2e-api.mjs"
   },
   "devDependencies": {
     "@codemirror/autocomplete": "^6.20.4",

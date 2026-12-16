@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ConnectionStatus } from '../../../../packages/contracts/driver.ts'
+import type { Environment } from '../../../../packages/contracts/http.ts'
 import type { HistoryEntry, Profile } from '../../../../packages/contracts/ipc.ts'
 import { api } from './api.ts'
+import { ApiAtlas } from './ApiAtlas.tsx'
 import { Atlas } from './Atlas.tsx'
 import { CommandPalette, type Command } from './CommandPalette.tsx'
 import { ConnectionDialog } from './ConnectionDialog.tsx'
 import { ENGINES } from './engines.ts'
+import { EnvironmentDialog } from './EnvironmentDialog.tsx'
+import { HttpComposer } from './HttpComposer.tsx'
+import { HttpRunCard, type HttpRun } from './HttpRunCard.tsx'
 import { hueFor } from './hue.ts'
 import { RunCard, type Run } from './RunCard.tsx'
 import { SqlEditor } from './SqlEditor.tsx'
+import { useApiStudio } from './useApiStudio.ts'
 
 /** Old cards are dropped so a long session does not keep every result in memory. */
 const MAX_RUNS = 30
@@ -19,7 +25,9 @@ export function App() {
   const [activeId, setActiveId] = useState<string>()
   const [database, setDatabase] = useState<string>()
   const [inTransaction, setInTransaction] = useState<Record<string, boolean>>({})
-  const [runs, setRuns] = useState<Run[]>([])
+  const [runs, setRuns] = useState<(Run | HttpRun)[]>([])
+  const [studio, setStudio] = useState<'data' | 'api'>(() => (localStorage.getItem('studio') === 'api' ? 'api' : 'data'))
+  const [envDialog, setEnvDialog] = useState<{ environment?: Environment }>()
   const [draft, setDraft] = useState({ sql: 'SELECT VERSION();', version: 0 })
   const [dialog, setDialog] = useState<{ profile?: Profile }>()
   const [menuFor, setMenuFor] = useState<string>()
@@ -32,7 +40,7 @@ export function App() {
 
   const active = profiles.find((p) => p.id === activeId)
   const status = activeId ? connected[activeId] : undefined
-  const busy = runs.some((r) => r.status === 'running' && r.connectionId === activeId)
+  const busy = runs.some((r) => r.kind === 'sql' && r.status === 'running' && r.connectionId === activeId)
   const transaction = !!activeId && !!inTransaction[activeId]
   const live = status && activeId ? hueFor(activeId) : undefined
   const engine = ENGINES[active?.engine ?? 'mysql']
@@ -40,14 +48,23 @@ export function App() {
   const say = useCallback((text: string, bad = false) => setNotice({ text, bad }), [])
   const refresh = useCallback(() => api.listProfiles().then(setProfiles, (e: Error) => say(e.message, true)), [say])
 
+  const addRun = useCallback((run: Run | HttpRun) => setRuns((all) => [...all, run].slice(-MAX_RUNS)), [])
+  const patchRun = (id: string, change: Partial<Run> | Partial<HttpRun>) =>
+    setRuns((all) => all.map((r) => (r.id === id ? ({ ...r, ...change } as Run | HttpRun) : r)))
+  const dropRun = (id: string) => setRuns((all) => all.filter((r) => r.id !== id))
+  const apiStudio = useApiStudio({ say, add: addRun, update: patchRun })
+  useEffect(() => localStorage.setItem('studio', studio), [studio])
+
   useEffect(() => { void refresh() }, [refresh])
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light'
     localStorage.setItem('theme', dark ? 'dark' : 'light')
   }, [dark])
+  const environmentHue = apiStudio.environment ? hueFor(apiStudio.environment.id) : undefined
+  const windowHue = (studio === 'api' ? environmentHue : live) ?? 255
   useEffect(() => {
-    document.documentElement.style.setProperty('--hue', String(live ?? 255))
-  }, [live])
+    document.documentElement.style.setProperty('--hue', String(windowHue))
+  }, [windowHue])
   useEffect(() => {
     if (!notice) return
     const timer = setTimeout(() => setNotice(undefined), notice.bad ? 8000 : 3500)
@@ -99,25 +116,22 @@ export function App() {
       await refresh()
     })
 
-  const update = (id: string, change: Partial<Run>) =>
-    setRuns((all) => all.map((r) => (r.id === id ? { ...r, ...change } : r)))
-
   const run = async (sql: string) => {
     if (!active || !status) return say('Connect to a server before running a query.', true)
     if (!sql.trim()) return
     if (busy) return say('A query is already running on this connection.', true)
     const id = crypto.randomUUID()
     const entry: Run = {
-      id, sql, database, connectionId: active.id, connectionName: active.name,
+      kind: 'sql', id, sql, database, connectionId: active.id, connectionName: active.name,
       hue: hueFor(active.id), startedAt: Date.now(), status: 'running',
     }
-    setRuns((all) => [...all, entry].slice(-MAX_RUNS))
+    addRun(entry)
     try {
       const result = await api.query({ connectionId: active.id, executionId: id, sql, database })
-      update(id, result ? { status: 'done', result } : { status: 'declined' })
+      patchRun(id, result ? { status: 'done', result } : { status: 'declined' })
     } catch (e) {
       const message = (e as Error).message
-      update(id, { status: 'error', error: message })
+      patchRun(id, { status: 'error', error: message })
       if (/connection (lost|closed)|host stopped/i.test(message)) forget(active.id)
     }
   }
@@ -146,6 +160,10 @@ export function App() {
   const showHistory = () => attempt('History', async () => setHistory(await api.history()))
 
   const commands: Command[] = [
+    { title: 'Studio: Data', run: () => setStudio('data') },
+    { title: 'Studio: API', run: () => setStudio('api') },
+    { title: 'API: New request', run: () => { setStudio('api'); apiStudio.clear() } },
+    { title: 'API: New environment', run: () => setEnvDialog({}) },
     { title: 'Connection: New database connection', run: () => setDialog({}) },
     { title: 'Query: Run', run: () => void run(draft.sql) },
     { title: 'Query: History', run: () => void showHistory() },
@@ -171,6 +189,7 @@ export function App() {
       } else if (key === 'escape') {
         setHistory(undefined)
         setMenuFor(undefined)
+        apiStudio.closeHistory()
       }
     }
     // Capture phase, so the editor does not swallow these.
@@ -184,6 +203,31 @@ export function App() {
         <h1 className="m-0 text-base font-bold tracking-tight">
           Dev<span className="text-accent">Nex</span>
         </h1>
+        <div className="flex shrink-0 rounded-full border border-line p-0.5" role="group" aria-label="Studio">
+          {(['data', 'api'] as const).map((s) => (
+            <button key={s} data-studio={s} aria-pressed={studio === s} className={`cursor-pointer rounded-full px-3 py-0.5 ${studio === s ? 'bg-accent font-semibold text-on-accent' : 'text-muted'}`} onClick={() => setStudio(s)}>
+              {s === 'api' ? 'API' : 'Data'}
+            </button>
+          ))}
+        </div>
+        {studio === 'api' && (
+          <nav className="flex min-w-0 flex-1 flex-wrap items-center gap-2" aria-label="Environments">
+            {apiStudio.environments.map((env) => {
+              const current = env.id === apiStudio.environment?.id
+              return (
+                <div key={env.id} className={`flex items-center rounded-full border ${current ? 'border-accent bg-raised' : 'border-line'}`} style={{ '--hue': hueFor(env.id) } as React.CSSProperties}>
+                  <button data-environment aria-pressed={current} className="flex cursor-pointer items-center gap-2 rounded-full py-1 pl-3 pr-1" title={current ? 'Click to use no environment' : 'Use this environment'} onClick={() => apiStudio.selectEnvironment(current ? undefined : env.id)}>
+                    <span className={`size-2 rounded-full ${current ? 'bg-accent shadow-[0_0_8px_var(--accent)]' : 'border border-muted'}`} />
+                    {env.name}
+                  </button>
+                  <button className="ghost px-2" title="Edit environment" onClick={() => setEnvDialog({ environment: env })}>✎</button>
+                </div>
+              )
+            })}
+            <button className="ghost border border-dashed border-line" title="New environment" onClick={() => setEnvDialog({})}>+ Environment</button>
+          </nav>
+        )}
+        {studio === 'data' && (
         <nav className="flex min-w-0 flex-1 flex-wrap items-center gap-2" aria-label="Connections">
           {profiles.map((p) => {
             const on = !!connected[p.id]
@@ -209,6 +253,7 @@ export function App() {
           })}
           <button className="ghost border border-dashed border-line" title="New connection" onClick={() => setDialog({})}>+ Server</button>
         </nav>
+        )}
         <button className="ghost flex items-center gap-2 border border-line" title="Command palette" onClick={() => setPalette(true)}>
           Jump to… <kbd className="text-[10px]">Ctrl K</kbd>
         </button>
@@ -216,7 +261,10 @@ export function App() {
       </header>
 
       <div className="flex min-h-0 flex-1 gap-3">
-        {status && activeId && atlas && (
+        {studio === 'api' && atlas && (
+          <ApiAtlas requests={apiStudio.requests} activeId={apiStudio.draft.savedId} onOpen={(s) => apiStudio.reuse(s.request, s)} onDelete={apiStudio.remove} />
+        )}
+        {studio === 'data' && status && activeId && atlas && (
           <Atlas key={activeId} connectionId={activeId} database={database} onDatabase={setDatabase} onPreview={(db, table) => void run(`SELECT * FROM ${engine.quote(db)}.${engine.quote(table)} LIMIT 100;`)} />
         )}
 
@@ -224,9 +272,11 @@ export function App() {
           <div ref={stream} className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto" aria-label="Run stream">
             {runs.length === 0 && (
               <div className="m-auto max-w-sm text-center">
-                <p className="m-0 text-2xl font-semibold tracking-tight">{status ? 'The stream is clear.' : 'Pick a server to begin.'}</p>
+                <p className="m-0 text-2xl font-semibold tracking-tight">{studio === 'api' ? 'Send something.' : status ? 'The stream is clear.' : 'Pick a server to begin.'}</p>
                 <p className="text-muted">
-                  {status
+                  {studio === 'api'
+                    ? 'Type a URL below and press Enter. Responses land here.'
+                    : status
                     ? 'Write below and press Ctrl+Enter. Each run lands here with its results.'
                     : profiles.length
                       ? 'Choose a connection at the top.'
@@ -236,11 +286,34 @@ export function App() {
             )}
             {runs.map((r, i) => (
               <div key={r.id} className={`shrink-0 ${i === 0 ? 'mt-auto' : ''}`}>
-                <RunCard run={r} onReuse={load} onCancel={() => void cancel(r)} onDismiss={() => setRuns((all) => all.filter((x) => x.id !== r.id))} />
+                {r.kind === 'http' ? (
+                  <HttpRunCard run={r} onReuse={(request) => { setStudio('api'); apiStudio.reuse(request) }} onCancel={() => apiStudio.cancel(r.id)} onDismiss={() => dropRun(r.id)} />
+                ) : (
+                  <RunCard run={r} onReuse={(sql) => { setStudio('data'); load(sql) }} onCancel={() => void cancel(r)} onDismiss={() => dropRun(r.id)} />
+                )}
               </div>
             ))}
           </div>
 
+          {studio === 'api' && (
+            <section aria-label="Composer" className="glass relative shrink-0 shadow-[0_8px_40px_-12px_var(--glow)]">
+              {apiStudio.history && (
+                <div className="rise absolute inset-x-0 bottom-full mb-2 max-h-72 overflow-auto rounded-2xl border border-line bg-solid p-2 shadow-2xl" role="dialog" aria-label="History">
+                  {!apiStudio.history.length && <p className="px-2 text-muted">Nothing has been sent yet.</p>}
+                  {apiStudio.history.map((h, i) => (
+                    <button key={i} className="row font-mono text-xs" title="Load into the composer" onClick={() => apiStudio.reuse(h.request)}>
+                      <span className={!h.status || h.status >= 400 ? 'text-danger' : 'text-ok'}>{h.status ?? '✕'}</span>
+                      <span className="whitespace-nowrap text-muted">{new Date(h.at).toLocaleString()}</span>
+                      <span className="font-semibold">{h.request.method}</span>
+                      <span className="truncate">{h.request.url}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <HttpComposer draft={apiStudio.draft} busy={apiStudio.busy} environment={apiStudio.environment?.name} onChange={apiStudio.change} onSend={() => void apiStudio.send()} onSave={() => void apiStudio.save()} onHistory={apiStudio.toggleHistory} />
+            </section>
+          )}
+          {studio === 'data' && (
           <section
             aria-label="Composer"
             className={`glass relative shrink-0 ${transaction ? 'border-warn shadow-[0_0_28px_-6px_var(--warn)]' : 'shadow-[0_8px_40px_-12px_var(--glow)]'}`}
@@ -279,6 +352,7 @@ export function App() {
               <button className="btn btn-primary" disabled={!status || busy} title="Ctrl+Enter runs the selection or everything" onClick={() => run(draft.sql)}>Run ↑</button>
             </div>
           </section>
+          )}
         </main>
       </div>
 
@@ -300,6 +374,17 @@ export function App() {
             }
             setDialog(undefined)
             void refresh()
+          }}
+        />
+      )}
+      {envDialog && (
+        <EnvironmentDialog
+          environment={envDialog.environment}
+          onClose={() => setEnvDialog(undefined)}
+          onSaved={(saved) => {
+            setEnvDialog(undefined)
+            apiStudio.reload()
+            apiStudio.selectEnvironment(saved?.id)
           }}
         />
       )}

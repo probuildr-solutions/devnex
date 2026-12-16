@@ -9,19 +9,40 @@ export interface Vault {
   delete(key: string): void
 }
 
+const PART_BYTES = 2400
+
 export class WindowsVault implements Vault {
   constructor(private readonly prefix = 'DevNex') {}
 
+  private target(key: string, part = 0): string {
+    return part ? `${this.prefix}:${key}#${part}` : `${this.prefix}:${key}`
+  }
+
   set(key: string, secret: string): void {
-    loadNative().credentialWrite!(`${this.prefix}:${key}`, Buffer.from(secret, 'utf8'))
+    this.delete(key)
+    const data = Buffer.from(secret, 'utf8')
+    const parts = Math.max(1, Math.ceil(data.length / PART_BYTES))
+    for (let i = 0; i < parts; i++) {
+      loadNative().credentialWrite!(this.target(key, i), data.subarray(i * PART_BYTES, (i + 1) * PART_BYTES))
+    }
+  }
+
+  private read(key: string): Buffer[] {
+    const parts: Buffer[] = []
+    for (;;) {
+      const part = loadNative().credentialRead!(this.target(key, parts.length))
+      if (!part) return parts
+      parts.push(part)
+    }
   }
 
   get(key: string): string | null {
-    return loadNative().credentialRead!(`${this.prefix}:${key}`)?.toString('utf8') ?? null
+    const parts = this.read(key)
+    return parts.length ? Buffer.concat(parts).toString('utf8') : null
   }
 
   delete(key: string): void {
-    loadNative().credentialDelete!(`${this.prefix}:${key}`)
+    for (let i = this.read(key).length - 1; i >= 0; i--) loadNative().credentialDelete!(this.target(key, i))
   }
 }
 

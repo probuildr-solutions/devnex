@@ -4,6 +4,7 @@ import type { QueryResult } from '../../../../packages/contracts/driver.ts'
 import { ResultGrid } from './ResultGrid.tsx'
 
 export interface Run {
+  kind: 'sql'
   id: string
   sql: string
   connectionId: string

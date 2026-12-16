@@ -1,7 +1,8 @@
 # DevNex
 
-A desktop IDE for developers. This repository currently holds the **first technical milestone**
-of the product plan: the desktop shell, one in-house C++ addon and in-house drivers for MySQL and PostgreSQL.
+A desktop IDE for developers. This repository currently holds the desktop shell, one in-house
+C++ addon, in-house drivers for MySQL and PostgreSQL, and a first version of API Studio on an in-house
+HTTP engine.
 
 ## Requirements
 
@@ -19,7 +20,7 @@ of the product plan: the desktop shell, one in-house C++ addon and in-house driv
 | `npm run dev` | Build everything and start the app |
 | `npm test` | Unit tests (needs `npm run build:native` first) |
 | `npm run typecheck` | Strict TypeScript check |
-| `npm run smoke` | Start Electron and check renderer, IPC, database host and addon |
+| `npm run smoke` | Start Electron and check renderer, IPC, database host, HTTP host and addon |
 | `npm run package` | Unpacked application in `release/` |
 
 See [testing](docs/development/testing.md) for tests against a real MySQL server.
@@ -32,7 +33,9 @@ See [testing](docs/development/testing.md) for tests against a real MySQL server
 | `apps/desktop/preload` | The only bridge exposed to the UI |
 | `apps/desktop/renderer` | React and Tailwind workspace |
 | `apps/desktop/db-host` | Utility process that runs database drivers |
-| `native/src` | C++ addon: MySQL and PostgreSQL codecs, Windows Credential Manager |
+| `apps/desktop/http-host` | Utility process that sends API requests |
+| `native/src` | C++ addon: MySQL, PostgreSQL and HTTP parsing, Windows Credential Manager |
+| `native/protocol-engines` | HTTP engine |
 | `native/database-drivers` | MySQL and PostgreSQL drivers |
 | `packages/contracts` | Typed contracts and input schemas |
 | `packages/core` | Local storage and credential vault |
@@ -43,5 +46,7 @@ See [testing](docs/development/testing.md) for tests against a real MySQL server
 - [Design language](docs/design/current.md)
 - [MySQL driver](docs/database-drivers/mysql.md)
 - [PostgreSQL driver](docs/database-drivers/postgresql.md)
+- [API Studio](docs/api-studio/overview.md)
+- [HTTP engine](native/protocol-engines/http/README.md)
 - [Security](docs/security/security.md)
 - [Backlog and status](docs/development/backlog.md)

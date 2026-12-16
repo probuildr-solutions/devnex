@@ -13,6 +13,15 @@ export interface PgMessage {
   payload: Buffer
 }
 
+export interface ParsedResponse {
+  status: number
+  statusText: string
+  httpVersion: string
+  headers: [string, string][]
+  body: Buffer
+  truncated: boolean
+}
+
 export type Cell = string | number | Buffer | null
 
 export interface NativeAddon {
@@ -20,6 +29,11 @@ export interface NativeAddon {
   decodeTextRow(payload: Buffer, kinds: Uint8Array): Cell[]
   PgFramer: new (maxMessageBytes?: number) => { push(chunk: Buffer): PgMessage[] }
   decodePgRow(payload: Buffer, kinds: Uint8Array): Cell[]
+  HttpParser: new (headRequest: boolean, maxBodyBytes: number) => {
+    push(chunk: Buffer): boolean
+    finish(): void
+    result(): ParsedResponse
+  }
   // Present on Windows only.
   credentialWrite?(target: string, secret: Buffer): void
   credentialRead?(target: string): Buffer | null

@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path'
 
 const require = createRequire(import.meta.url)
 process.chdir(resolve(import.meta.dirname, '..'))
-for (const name of ['main', 'preload', 'db-host']) {
+for (const name of ['main', 'preload', 'db-host', 'http-host']) {
   await build({
     entryPoints: [`apps/desktop/${name}/index.ts`],
     outfile: `dist/${name}/index.cjs`,

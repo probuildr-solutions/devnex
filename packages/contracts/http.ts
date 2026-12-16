@@ -1,0 +1,77 @@
+// API Studio contracts. Renderer input is validated with these schemas in the main process.
+import { z } from 'zod'
+
+const Id = z.uuid()
+export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const
+
+export const RequestSpec = z.strictObject({
+  method: z.enum(METHODS),
+  url: z.string().min(1).max(16_384),
+  headers: z.array(z.tuple([z.string().max(256), z.string().max(32_768)])).max(100).default([]),
+  body: z.string().max(5_000_000).default(''),
+  bodyType: z.enum(['none', 'json', 'text', 'form']).default('none'),
+  auth: z
+    .discriminatedUnion('type', [
+      z.strictObject({ type: z.literal('none') }),
+      z.strictObject({ type: z.literal('bearer'), token: z.string().max(32_768) }),
+      z.strictObject({ type: z.literal('basic'), username: z.string().max(1024), password: z.string().max(4096) }),
+    ])
+    .default({ type: 'none' }),
+  followRedirects: z.boolean().default(true),
+  verifyTls: z.boolean().default(true),
+})
+export type RequestSpec = z.output<typeof RequestSpec>
+
+export const SendInput = z.strictObject({ executionId: Id, environmentId: Id.optional(), request: RequestSpec })
+export type SendInput = z.input<typeof SendInput>
+
+export const SavedRequestInput = z.strictObject({
+  id: Id.optional(),
+  collection: z.string().trim().max(128).default(''),
+  name: z.string().trim().min(1).max(128),
+  request: RequestSpec,
+})
+export type SavedRequestInput = z.input<typeof SavedRequestInput>
+export type SavedRequest = z.output<typeof SavedRequestInput> & { id: string }
+
+export const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/
+export const EnvironmentInput = z.strictObject({
+  id: Id.optional(),
+  name: z.string().trim().min(1).max(64),
+  variables: z
+    .array(
+      z.strictObject({
+        name: z.string().regex(VARIABLE_NAME),
+        /** A secret sent empty keeps its stored value. */
+        value: z.string().max(16_384),
+        secret: z.boolean(),
+      }),
+    )
+    .max(200),
+})
+export type EnvironmentInput = z.input<typeof EnvironmentInput>
+/** Secret values are never returned to the renderer; theirs are empty strings. */
+export type Environment = z.output<typeof EnvironmentInput> & { id: string }
+
+export interface HttpResponseData {
+  status: number
+  statusText: string
+  httpVersion: string
+  headers: [string, string][]
+  /** Null when the body is binary or could not be decoded. */
+  body: string | null
+  bodyBytes: number
+  truncated: boolean
+  durationMs: number
+  firstByteMs: number
+  finalUrl: string
+  redirects: number
+  secure: boolean
+}
+
+export interface HttpHistoryEntry {
+  at: string
+  request: RequestSpec
+  status?: number
+  durationMs: number
+}
