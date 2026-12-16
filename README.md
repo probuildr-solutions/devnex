@@ -2,7 +2,7 @@
 
 A desktop IDE for developers. This repository currently holds the desktop shell, one in-house
 C++ addon, in-house drivers for MySQL and PostgreSQL, and a first version of API Studio on an in-house
-HTTP and WebSocket engines.
+HTTP and WebSocket engines, and SSH with SFTP.
 
 ## Requirements
 
@@ -33,9 +33,10 @@ See [testing](docs/development/testing.md) for tests against a real MySQL server
 | `apps/desktop/preload` | The only bridge exposed to the UI |
 | `apps/desktop/renderer` | React and Tailwind workspace |
 | `apps/desktop/db-host` | Utility process that runs database drivers |
+| `apps/desktop/ssh-host` | Utility process for SSH shells and file transfers |
 | `apps/desktop/http-host` | Utility process for API requests and WebSocket sessions |
 | `native/src` | C++ addon: MySQL, PostgreSQL, HTTP and WebSocket parsing, Windows Credential Manager |
-| `native/protocol-engines` | HTTP and WebSocket engines |
+| `native/protocol-engines` | HTTP, WebSocket and SSH/SFTP engines |
 | `native/database-drivers` | MySQL and PostgreSQL drivers |
 | `packages/contracts` | Typed contracts and input schemas |
 | `packages/core` | Local storage and credential vault |
@@ -49,5 +50,7 @@ See [testing](docs/development/testing.md) for tests against a real MySQL server
 - [API Studio](docs/api-studio/overview.md)
 - [HTTP engine](native/protocol-engines/http/README.md)
 - [WebSocket engine](native/protocol-engines/websocket/README.md)
+- [Servers: SSH and SFTP](docs/remote/overview.md)
+- [SSH engine](native/protocol-engines/ssh/README.md)
 - [Security](docs/security/security.md)
 - [Backlog and status](docs/development/backlog.md)

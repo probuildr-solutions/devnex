@@ -15,6 +15,12 @@ Shortcuts: `Ctrl+Enter` run, `Ctrl+K` command palette, `Ctrl+B` Atlas.
 Tokens are CSS variables in `apps/desktop/renderer/src/styles.css`. Later modules (API Studio, SSH)
 should add new card types to the stream rather than new window regions.
 
+## Servers
+
+A third position on the header switch. Server pills replace connections, the Atlas becomes the active
+session\'s files with transfers underneath, and each shell is a card in the stream. There is no composer:
+the terminal is where you type.
+
 ## API Studio
 
 Same shape as data work: a **Data | API** switch in the header swaps server pills for environment

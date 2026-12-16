@@ -21,7 +21,7 @@ export interface SocketRun {
 }
 
 export const isLive = (run: { kind: string; status: string }) =>
-  run.kind === 'ws' && (run.status === 'connecting' || run.status === 'open')
+  (run.kind === 'ws' || run.kind === 'ssh') && (run.status === 'connecting' || run.status === 'open')
 
 export function applySocketEvents<T extends { kind: string; id: string; status: string }>(
   runs: T[],
@@ -32,7 +32,7 @@ export function applySocketEvents<T extends { kind: string; id: string; status: 
     let next = run as unknown as SocketRun
     for (const event of events) {
       if (event.type === 'host-exit') {
-        if (isLive(next)) next = { ...next, status: 'closed', closeCode: 1006, closeReason: 'The connection process stopped' }
+        if (next.status === 'connecting' || next.status === 'open') next = { ...next, status: 'closed', closeCode: 1006, closeReason: 'The connection process stopped' }
       } else if (event.sessionId === next.id) {
         if (event.type === 'message') {
           const messages = [...next.messages, event.message]

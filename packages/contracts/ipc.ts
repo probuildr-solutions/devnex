@@ -3,6 +3,9 @@ import { z } from 'zod'
 import type {
   Environment, EnvironmentInput, HttpHistoryEntry, HttpResponseData, SavedRequest, SavedRequestInput, SendInput, SocketOpenInput, SocketSendInput,
 } from './http.ts'
+import type {
+  ChmodInput, Listing, PathInput, RemoveInput, RenameInput, Server, ServerInput, ShellAck, ShellData, ShellInput, ShellSize,
+} from './ssh.ts'
 import type { ColumnInfo, ConnectionStatus, QueryResult, TableInfo } from './driver.ts'
 
 const name = z.string().min(1).max(128)
@@ -77,16 +80,41 @@ export interface DevNexApi {
   saveEnvironment(input: EnvironmentInput): Promise<Environment>
   deleteEnvironment(id: string): Promise<void>
   httpHistory(): Promise<HttpHistoryEntry[]>
+
+  listServers(): Promise<Server[]>
+  saveServer(input: ServerInput): Promise<Server>
+  deleteServer(id: string): Promise<void>
+  forgetHostKey(id: string): Promise<void>
+  chooseKeyFile(): Promise<string | null>
+  openShell(input: ShellInput): Promise<void>
+  sendShell(input: ShellData): Promise<void>
+  resizeShell(input: ShellSize): Promise<void>
+  ackShell(input: ShellAck): Promise<void>
+  closeShell(sessionId: string): Promise<void>
+  listDirectory(input: PathInput): Promise<Listing>
+  makeDirectory(input: PathInput): Promise<void>
+  removeRemote(input: RemoveInput): Promise<void>
+  renameRemote(input: RenameInput): Promise<void>
+  chmodRemote(input: ChmodInput): Promise<void>
+  downloadFile(input: PathInput): Promise<void>
+  uploadFiles(input: PathInput): Promise<void>
+  cancelTransfer(id: string): Promise<void>
 }
 
 /** Main to renderer: batches of socket events. */
 export const SOCKET_EVENTS = 'devnex:socket-events'
+
+export const SSH_EVENTS = 'devnex:ssh-events'
 
 export const CHANNELS: (keyof DevNexApi)[] = [
   'listProfiles', 'saveProfile', 'deleteProfile', 'testProfile', 'connect', 'disconnect',
   'databases', 'tables', 'columns', 'query', 'cancel', 'transaction', 'history',
   'sendHttp', 'cancelHttp', 'openSocket', 'sendSocket', 'closeSocket', 'listRequests', 'saveRequest', 'deleteRequest',
   'listEnvironments', 'saveEnvironment', 'deleteEnvironment', 'httpHistory',
+  'listServers', 'saveServer', 'deleteServer', 'forgetHostKey', 'chooseKeyFile',
+  'openShell', 'sendShell', 'resizeShell', 'ackShell', 'closeShell',
+  'listDirectory', 'makeDirectory', 'removeRemote', 'renameRemote', 'chmodRemote',
+  'downloadFile', 'uploadFiles', 'cancelTransfer',
 ]
 
 export type Reply<T> = { ok: true; value: T } | { ok: false; error: { message: string; code: string } }

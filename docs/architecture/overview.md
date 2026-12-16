@@ -15,6 +15,10 @@ API requests take the same path through a second utility process, the HTTP host,
 [WebSocket engine](../../native/protocol-engines/websocket/README.md). Socket traffic is the one thing
 pushed to the UI: the host batches it, main forwards it, and the preload exposes a single subscription.
 
+SSH runs in a third utility process, the SSH host, with the
+[SSH engine](../../native/protocol-engines/ssh/README.md). It is all TypeScript: the heavy work is
+encryption, which already runs natively inside `node:crypto`.
+
 ## Decisions
 
 **ADR-1: Sockets and authentication in TypeScript, parsing in C++.**
@@ -40,4 +44,4 @@ The binary is ABI-stable, so the same build loads in Node (tests) and Electron.
 
 **ADR-6: Third-party code.**
 No database driver or protocol client packages. Libraries in use: React, Tailwind, CodeMirror, Zod,
-and `node-addon-api`. New runtime dependencies need licence and security review.
+xterm.js (terminal drawing) and `node-addon-api`. New runtime dependencies need licence and security review.

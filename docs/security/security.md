@@ -11,6 +11,8 @@
 - RSA key retrieval over plaintext is opt-in
 - API requests: header injection refused, response parsing bounds-checked, decompression capped,
   credentials not carried across origins on redirect, secret variables kept in the OS credential store
+- SSH: host key verified before credentials are sent, changed keys refused, strict key exchange,
+  authenticated encryption only; local file paths come only from native dialogs
 - WebSocket: handshake verified, message size and send queue bounded, traffic to the UI batched and
   capped; messages are held in memory only
 - Confirmation dialog for `DROP`, `TRUNCATE`, `ALTER ... DROP`, and `DELETE`/`UPDATE` without `WHERE`
@@ -25,11 +27,18 @@
 | Query history | SQL text is stored unencrypted, apart from statements mentioning passwords. |
 | Secrets typed into an API request | Auth fields and credential-like headers are blanked before saving, but a secret written literally in a URL or body is stored in history and saved requests. Use a secret variable. |
 | API responses | Held in memory only; anything the server returns is shown on screen. |
+| First SSH connection | The fingerprint is only as good as the check the user makes. |
+| SSH protocol code | Written in-house and not externally audited, though its cryptography is from `node:crypto`. |
 | Tampered build | No code signing, notarisation or update channel yet. |
 
 ## Not yet done
 
 Penetration test, DAST, coverage-guided fuzzing, sanitizer builds of the addon, SBOM.
+
+## Runtime dependency added
+
+`@xterm/xterm` and `@xterm/addon-fit` (MIT) draw the terminal. They see terminal output and keystrokes
+and have no network access under the renderer's content security policy.
 
 ## Known dependency finding
 

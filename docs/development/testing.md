@@ -16,6 +16,27 @@ Starts its own local server, so nothing else is needed:
 npm run e2e:api
 ```
 
+## SSH against a real OpenSSH server
+
+Needs Docker. The script creates test keys and starts a disposable server on port 2222; it also
+downloads OpenSSH from the Alpine mirror into that container. From Git Bash or a Unix shell:
+
+```bash
+sh scripts/ssh-test-server.sh /tmp/devnex-ssh-keys
+```
+
+```bash
+DEVNEX_SSH_HOST=127.0.0.1 DEVNEX_SSH_KEYS=/tmp/devnex-ssh-keys npx vitest run tests/integration/ssh
+```
+
+```bash
+npm run e2e:ssh
+```
+
+```bash
+docker stop devnex-ssh
+```
+
 ## Against a real MySQL server
 
 The integration tests create and drop a database `devnex_it` and a user `devnex_it`, so use a

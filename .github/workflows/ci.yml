@@ -96,3 +96,19 @@ jobs:
           DEVNEX_PG_HOST: 127.0.0.1
           DEVNEX_PG_PASSWORD: ci-only-password
           DEVNEX_PG_TLS: '1'
+
+  ssh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Start OpenSSH
+        run: sh scripts/ssh-test-server.sh "$RUNNER_TEMP/ssh-keys"
+      - run: npx vitest run tests/integration/ssh
+        env:
+          DEVNEX_SSH_HOST: 127.0.0.1
+          DEVNEX_SSH_KEYS: ${{ runner.temp }}/ssh-keys

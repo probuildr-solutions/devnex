@@ -1,13 +1,16 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, session } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { CHANNELS, SOCKET_EVENTS, type HistoryEntry, type Profile, type Reply } from '../../../packages/contracts/ipc.ts'
+import { CHANNELS, SOCKET_EVENTS, SSH_EVENTS, type HistoryEntry, type Profile, type Reply } from '../../../packages/contracts/ipc.ts'
 import { JsonStore } from '../../../packages/core/profile-store.ts'
 import { CipherVault, WindowsVault, type Vault } from '../../../packages/core/vault.ts'
 import type { Environment, HttpHistoryEntry, SavedRequest } from '../../../packages/contracts/http.ts'
 import type { DevNexApi } from '../../../packages/contracts/ipc.ts'
 import { createApiServices } from './api-services.ts'
 import { HostClient } from './host-client.ts'
+import { createSshServices } from './ssh-services.ts'
+import type { Server } from '../../../packages/contracts/ssh.ts'
+import type { KnownHostKey } from '../../../native/protocol-engines/ssh/transport.ts'
 import { createServices } from './services.ts'
 import { runSmoke } from './smoke.ts'
 
@@ -19,6 +22,8 @@ process.env.DEVNEX_NATIVE_PATH = nativePath
 const page = join(dist, 'renderer', 'index.html')
 const pageUrl = pathToFileURL(page).href
 const smoke = !app.isPackaged && process.argv.includes('--smoke')
+// UI tests cannot operate native file dialogs; development builds can point them at a folder.
+const testFiles = app.isPackaged ? undefined : process.env.DEVNEX_TEST_FILES
 
 app.setName('DevNex')
 if (!app.isPackaged && process.env.DEVNEX_USER_DATA) app.setPath('userData', process.env.DEVNEX_USER_DATA)
@@ -71,6 +76,9 @@ function start(): void {
   })
   const vault = createVault(userData)
   let window: BrowserWindow | undefined
+  const ssh = new HostClient(join(dist, 'ssh-host', 'index.cjs'), nativePath, 'DevNex SSH Host', (events) => {
+    if (window && !window.isDestroyed()) window.webContents.send(SSH_EVENTS, events)
+  })
   const database = createServices({
     profiles: new JsonStore<Profile[]>(join(userData, 'connections.json'), []),
     history: new JsonStore<HistoryEntry[]>(join(userData, 'history.json'), []),
@@ -93,6 +101,34 @@ function start(): void {
       vault,
       http,
     }),
+    ...createSshServices({
+      servers: new JsonStore<Server[]>(join(userData, 'servers.json'), []),
+      knownHosts: new JsonStore<Record<string, KnownHostKey>>(join(userData, 'known-hosts.json'), {}),
+      vault,
+      ssh,
+      dialogs: {
+        async confirm(message, detail, action) {
+          const { response } = await dialog.showMessageBox(window!, {
+            type: 'warning', message, detail, buttons: ['Cancel', action], defaultId: 0, cancelId: 0,
+          })
+          return response === 1
+        },
+        async pickKeyFile() {
+          const { filePaths } = await dialog.showOpenDialog(window!, {
+            title: 'Choose a private key', properties: ['openFile', 'showHiddenFiles'],
+          })
+          return filePaths[0] ?? null
+        },
+        async pickUploads() {
+          if (testFiles) return [join(testFiles, 'upload.bin')]
+          return (await dialog.showOpenDialog(window!, { title: 'Upload files', properties: ['openFile', 'multiSelections'] })).filePaths
+        },
+        async pickDestination(name) {
+          if (testFiles) return join(testFiles, `downloaded-${name}`)
+          return (await dialog.showSaveDialog(window!, { title: 'Save file', defaultPath: name })).filePath || null
+        },
+      },
+    }),
   }
 
   for (const channel of CHANNELS) {
@@ -113,7 +149,10 @@ function start(): void {
 
   const open = () => {
     window = createWindow()
-    window.on('closed', () => http.stop())
+    window.on('closed', () => {
+      http.stop()
+      ssh.stop()
+    })
   }
   open()
   app.on('activate', () => {
@@ -122,6 +161,7 @@ function start(): void {
   app.on('will-quit', () => {
     host.stop()
     http.stop()
+    ssh.stop()
   })
   if (smoke) void runSmoke(window!, host, http)
 }

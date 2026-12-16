@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ConnectionStatus } from '../../../../packages/contracts/driver.ts'
+import type { Server } from '../../../../packages/contracts/ssh.ts'
 import type { Environment, SocketEvent } from '../../../../packages/contracts/http.ts'
 import type { HistoryEntry, Profile } from '../../../../packages/contracts/ipc.ts'
 import { api } from './api.ts'
@@ -15,11 +16,17 @@ import { hueFor } from './hue.ts'
 import { RunCard, type Run } from './RunCard.tsx'
 import { SocketCard } from './SocketCard.tsx'
 import { applySocketEvents, isLive, type SocketRun } from './socket-run.ts'
+import { RemoteAtlas } from './RemoteAtlas.tsx'
+import { ServerDialog } from './ServerDialog.tsx'
 import { SqlEditor } from './SqlEditor.tsx'
+import { TerminalCard, type SshRun } from './TerminalCard.tsx'
+import { disposeTerminal } from './terminals.ts'
+import { useSsh } from './useSsh.ts'
 import { useApiStudio } from './useApiStudio.ts'
 
 /** Old cards are dropped so a long session does not keep every result in memory. */
-type StreamRun = Run | HttpRun | SocketRun
+type StreamRun = Run | HttpRun | SocketRun | SshRun
+type Studio = 'data' | 'api' | 'ssh'
 
 const MAX_RUNS = 30
 
@@ -30,7 +37,11 @@ export function App() {
   const [database, setDatabase] = useState<string>()
   const [inTransaction, setInTransaction] = useState<Record<string, boolean>>({})
   const [runs, setRuns] = useState<StreamRun[]>([])
-  const [studio, setStudio] = useState<'data' | 'api'>(() => (localStorage.getItem('studio') === 'api' ? 'api' : 'data'))
+  const [studio, setStudio] = useState<Studio>(() => {
+    const stored = localStorage.getItem('studio')
+    return stored === 'api' || stored === 'ssh' ? stored : 'data'
+  })
+  const [serverDialog, setServerDialog] = useState<{ server?: Server }>()
   const [envDialog, setEnvDialog] = useState<{ environment?: Environment }>()
   const [draft, setDraft] = useState({ sql: 'SELECT VERSION();', version: 0 })
   const [dialog, setDialog] = useState<{ profile?: Profile }>()
@@ -62,11 +73,26 @@ export function App() {
     }
     return next
   }), [])
-  const patchRun = (id: string, change: Partial<Run> | Partial<HttpRun> | Partial<SocketRun>, onlyIfStatus?: string) =>
+  const patchRun = (id: string, change: Partial<Run> | Partial<HttpRun> | Partial<SocketRun> | Partial<SshRun>, onlyIfStatus?: string) =>
     setRuns((all) => all.map((r) =>
       r.id === id && (!onlyIfStatus || r.status === onlyIfStatus) ? ({ ...r, ...change } as StreamRun) : r))
   const onSocket = useCallback((events: SocketEvent[]) => setRuns((all) => applySocketEvents(all, events)), [])
   const dropRun = (id: string) => setRuns((all) => all.filter((r) => r.id !== id))
+  const closeSessions = useCallback((id: string | undefined, reason: string) =>
+    setRuns((all) => all.map((r) =>
+      r.kind === 'ssh' && (!id || r.id === id) && (r.status === 'open' || r.status === 'connecting')
+        ? { ...r, status: 'closed', reason }
+        : r)), [])
+  const sshStudio = useSsh({ say, add: addRun, update: patchRun, closeSessions })
+  // Terminals are kept outside React: release the ones whose card has gone.
+  const terminalIds = useRef(new Set<string>())
+  useEffect(() => {
+    const present = new Set(runs.filter((r) => r.kind === 'ssh').map((r) => r.id))
+    for (const id of terminalIds.current) if (!present.has(id)) disposeTerminal(id)
+    terminalIds.current = present
+  }, [runs])
+  const openShells = runs.filter((r): r is SshRun => r.kind === 'ssh' && r.status === 'open')
+  const activeShell = openShells.find((r) => r.id === sshStudio.activeId) ?? openShells.at(-1)
   const apiStudio = useApiStudio({ say, add: addRun, update: patchRun, onSocket })
   useEffect(() => localStorage.setItem('studio', studio), [studio])
 
@@ -76,7 +102,7 @@ export function App() {
     localStorage.setItem('theme', dark ? 'dark' : 'light')
   }, [dark])
   const environmentHue = apiStudio.environment ? hueFor(apiStudio.environment.id) : undefined
-  const windowHue = (studio === 'api' ? environmentHue : live) ?? 255
+  const windowHue = (studio === 'api' ? environmentHue : studio === 'ssh' ? activeShell?.hue : live) ?? 255
   useEffect(() => {
     document.documentElement.style.setProperty('--hue', String(windowHue))
   }, [windowHue])
@@ -176,6 +202,9 @@ export function App() {
 
   const commands: Command[] = [
     { title: 'Studio: Data', run: () => setStudio('data') },
+    { title: 'Studio: Servers', run: () => setStudio('ssh') },
+    { title: 'SSH: New server', run: () => { setStudio('ssh'); setServerDialog({}) } },
+    ...sshStudio.servers.map((server) => ({ title: `SSH: Open shell on ${server.name}`, run: () => { setStudio('ssh'); void sshStudio.connect(server) } })),
     { title: 'Studio: API', run: () => setStudio('api') },
     { title: 'API: New request', run: () => { setStudio('api'); apiStudio.clear() } },
     { title: 'API: New environment', run: () => setEnvDialog({}) },
@@ -195,6 +224,8 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey
       const key = e.key.toLowerCase()
+      // A focused terminal owns the keyboard; only the command palette reaches past it.
+      if ((e.target as Element).closest?.('.xterm') && !(mod && e.shiftKey && key === 'p')) return
       if (mod && (key === 'k' || (e.shiftKey && key === 'p'))) {
         e.preventDefault()
         setPalette((open) => !open)
@@ -219,9 +250,9 @@ export function App() {
           Dev<span className="text-accent">Nex</span>
         </h1>
         <div className="flex shrink-0 rounded-full border border-line p-0.5" role="group" aria-label="Studio">
-          {(['data', 'api'] as const).map((s) => (
+          {(['data', 'api', 'ssh'] as const).map((s) => (
             <button key={s} data-studio={s} aria-pressed={studio === s} className={`cursor-pointer rounded-full px-3 py-0.5 ${studio === s ? 'bg-accent font-semibold text-on-accent' : 'text-muted'}`} onClick={() => setStudio(s)}>
-              {s === 'api' ? 'API' : 'Data'}
+              {s === 'api' ? 'API' : s === 'ssh' ? 'Servers' : 'Data'}
             </button>
           ))}
         </div>
@@ -240,6 +271,25 @@ export function App() {
               )
             })}
             <button className="ghost border border-dashed border-line" title="New environment" onClick={() => setEnvDialog({})}>+ Environment</button>
+          </nav>
+        )}
+        {studio === 'ssh' && (
+          <nav className="flex min-w-0 flex-1 flex-wrap items-center gap-2" aria-label="SSH servers">
+            {sshStudio.servers.map((server) => {
+              const shell = openShells.find((r) => r.serverId === server.id)
+              const current = activeShell?.serverId === server.id
+              return (
+                <div key={server.id} className={`flex items-center rounded-full border ${current ? 'border-accent bg-raised' : 'border-line'}`} style={{ '--hue': hueFor(server.id) } as React.CSSProperties}>
+                  <button data-server className="flex cursor-pointer items-center gap-2 rounded-full py-1 pl-3 pr-1" title={shell ? 'Show this session' : 'Open a shell'} onClick={() => (shell ? sshStudio.setActiveId(shell.id) : void sshStudio.connect(server))}>
+                    <span className={`size-2 rounded-full ${shell ? 'bg-accent shadow-[0_0_8px_var(--accent)]' : 'border border-muted'}`} />
+                    {server.name}
+                  </button>
+                  {shell && <button className="ghost px-2" title={`Another shell on ${server.name}`} onClick={() => void sshStudio.connect(server)}>+</button>}
+                  <button className="ghost px-2" title="Edit server" onClick={() => setServerDialog({ server })}>✎</button>
+                </div>
+              )
+            })}
+            <button className="ghost border border-dashed border-line" title="New SSH server" onClick={() => setServerDialog({})}>+ Server</button>
           </nav>
         )}
         {studio === 'data' && (
@@ -279,6 +329,9 @@ export function App() {
         {studio === 'api' && atlas && (
           <ApiAtlas requests={apiStudio.requests} activeId={apiStudio.draft.savedId} onOpen={(s) => apiStudio.reuse(s.request, s)} onDelete={apiStudio.remove} />
         )}
+        {studio === 'ssh' && atlas && (
+          <RemoteAtlas sessionId={activeShell?.id} title={activeShell?.serverName} transfers={sshStudio.transfers} onClear={sshStudio.clearTransfers} />
+        )}
         {studio === 'data' && status && activeId && atlas && (
           <Atlas key={activeId} connectionId={activeId} database={database} onDatabase={setDatabase} onPreview={(db, table) => void run(`SELECT * FROM ${engine.quote(db)}.${engine.quote(table)} LIMIT 100;`)} />
         )}
@@ -287,9 +340,11 @@ export function App() {
           <div ref={stream} className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto" aria-label="Run stream">
             {runs.length === 0 && (
               <div className="m-auto max-w-sm text-center">
-                <p className="m-0 text-2xl font-semibold tracking-tight">{studio === 'api' ? 'Send something.' : status ? 'The stream is clear.' : 'Pick a server to begin.'}</p>
+                <p className="m-0 text-2xl font-semibold tracking-tight">{studio === 'api' ? 'Send something.' : studio === 'ssh' ? 'Open a shell.' : status ? 'The stream is clear.' : 'Pick a server to begin.'}</p>
                 <p className="text-muted">
-                  {studio === 'api'
+                  {studio === 'ssh'
+                    ? sshStudio.servers.length ? 'Choose a server at the top.' : 'Press “+ Server” to add an SSH server.'
+                    : studio === 'api'
                     ? 'Type a URL below and press Enter. Responses land here.'
                     : status
                     ? 'Write below and press Ctrl+Enter. Each run lands here with its results.'
@@ -301,7 +356,9 @@ export function App() {
             )}
             {runs.map((r, i) => (
               <div key={r.id} className={`shrink-0 ${i === 0 ? 'mt-auto' : ''}`}>
-                {r.kind === 'ws' ? (
+                {r.kind === 'ssh' ? (
+                  <TerminalCard run={r} active={studio === 'ssh' && r.id === activeShell?.id} onActivate={() => sshStudio.setActiveId(r.id)} onDisconnect={() => sshStudio.disconnect(r.id)} onForget={() => sshStudio.forgetHostKey(r.serverId)} onDismiss={() => dropRun(r.id)} onReconnect={() => { const server = sshStudio.servers.find((x) => x.id === r.serverId); if (server) { dropRun(r.id); void sshStudio.connect(server) } }} />
+                ) : r.kind === 'ws' ? (
                   <SocketCard run={r} onSend={(data) => apiStudio.sendMessage(r.id, data)} onClose={() => apiStudio.disconnect(r.id)} onReuse={(request) => { setStudio('api'); apiStudio.reuse(request) }} onDismiss={() => dropRun(r.id)} />
                 ) : r.kind === 'http' ? (
                   <HttpRunCard run={r} onReuse={(request) => { setStudio('api'); apiStudio.reuse(request) }} onCancel={() => apiStudio.cancel(r.id)} onDismiss={() => dropRun(r.id)} />
@@ -391,6 +448,16 @@ export function App() {
             }
             setDialog(undefined)
             void refresh()
+          }}
+        />
+      )}
+      {serverDialog && (
+        <ServerDialog
+          server={serverDialog.server}
+          onClose={() => setServerDialog(undefined)}
+          onSaved={() => {
+            setServerDialog(undefined)
+            sshStudio.reload()
           }}
         />
       )}
