@@ -11,6 +11,8 @@
 - RSA key retrieval over plaintext is opt-in
 - API requests: header injection refused, response parsing bounds-checked, decompression capped,
   credentials not carried across origins on redirect, secret variables kept in the OS credential store
+- WebSocket: handshake verified, message size and send queue bounded, traffic to the UI batched and
+  capped; messages are held in memory only
 - Confirmation dialog for `DROP`, `TRUNCATE`, `ALTER ... DROP`, and `DELETE`/`UPDATE` without `WHERE`
   (a safety net, not an access control)
 

@@ -1,7 +1,7 @@
 // Contract between renderer, main process and database host. All renderer input is validated with these.
 import { z } from 'zod'
 import type {
-  Environment, EnvironmentInput, HttpHistoryEntry, HttpResponseData, SavedRequest, SavedRequestInput, SendInput,
+  Environment, EnvironmentInput, HttpHistoryEntry, HttpResponseData, SavedRequest, SavedRequestInput, SendInput, SocketOpenInput, SocketSendInput,
 } from './http.ts'
 import type { ColumnInfo, ConnectionStatus, QueryResult, TableInfo } from './driver.ts'
 
@@ -67,6 +67,9 @@ export interface DevNexApi {
 
   sendHttp(input: SendInput): Promise<HttpResponseData>
   cancelHttp(executionId: string): Promise<void>
+  openSocket(input: SocketOpenInput): Promise<{ protocol: string }>
+  sendSocket(input: SocketSendInput): Promise<void>
+  closeSocket(sessionId: string): Promise<void>
   listRequests(): Promise<SavedRequest[]>
   saveRequest(input: SavedRequestInput): Promise<SavedRequest>
   deleteRequest(id: string): Promise<void>
@@ -76,10 +79,13 @@ export interface DevNexApi {
   httpHistory(): Promise<HttpHistoryEntry[]>
 }
 
+/** Main to renderer: batches of socket events. */
+export const SOCKET_EVENTS = 'devnex:socket-events'
+
 export const CHANNELS: (keyof DevNexApi)[] = [
   'listProfiles', 'saveProfile', 'deleteProfile', 'testProfile', 'connect', 'disconnect',
   'databases', 'tables', 'columns', 'query', 'cancel', 'transaction', 'history',
-  'sendHttp', 'cancelHttp', 'listRequests', 'saveRequest', 'deleteRequest',
+  'sendHttp', 'cancelHttp', 'openSocket', 'sendSocket', 'closeSocket', 'listRequests', 'saveRequest', 'deleteRequest',
   'listEnvironments', 'saveEnvironment', 'deleteEnvironment', 'httpHistory',
 ]
 

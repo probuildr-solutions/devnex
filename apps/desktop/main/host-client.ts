@@ -14,6 +14,8 @@ export class HostClient {
     private readonly script: string,
     private readonly nativePath: string,
     private readonly serviceName: string,
+    /** Messages the host sends on its own, and notice that it ended. */
+    private readonly onEvent?: (event: unknown) => void,
   ) {}
 
   call<T>(method: string, params: unknown): Promise<T> {
@@ -31,6 +33,7 @@ export class HostClient {
       env: { ...process.env, DEVNEX_NATIVE_PATH: this.nativePath },
     })
     child.on('message', (reply) => {
+      if (reply.event) return this.onEvent?.(reply.event)
       const waiting = this.pending.get(reply.id)
       this.pending.delete(reply.id)
       if (reply.ok) waiting?.resolve(reply.value)
@@ -43,6 +46,7 @@ export class HostClient {
       })
       for (const waiting of this.pending.values()) waiting.reject(error)
       this.pending.clear()
+      this.onEvent?.([{ type: 'host-exit' }])
     })
     this.child = child
     return child

@@ -26,7 +26,7 @@ export function ApiAtlas({ requests, activeId, onOpen, onDelete }: {
             {shown.filter((r) => r.collection === collection).map((r) => (
               <div key={r.id} className={`flex items-center rounded-xl border ${r.id === activeId ? 'border-accent/50 bg-raised' : 'border-line'}`}>
                 <button data-saved className="row min-w-0 flex-1 py-1.5 hover:bg-transparent" title={r.request.url} onClick={() => onOpen(r)}>
-                  <span className="w-11 shrink-0 text-[10px] font-semibold text-accent">{r.request.method}</span>
+                  <span className="w-11 shrink-0 text-[10px] font-semibold text-accent">{/^\s*wss?:/i.test(r.request.url) ? 'WS' : r.request.method}</span>
                   <span className="truncate">{r.name}</span>
                 </button>
                 <button className="ghost mr-1" title={`Delete ${r.name}`} onClick={() => onDelete(r)}>✕</button>

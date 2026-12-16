@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, session } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { CHANNELS, type HistoryEntry, type Profile, type Reply } from '../../../packages/contracts/ipc.ts'
+import { CHANNELS, SOCKET_EVENTS, type HistoryEntry, type Profile, type Reply } from '../../../packages/contracts/ipc.ts'
 import { JsonStore } from '../../../packages/core/profile-store.ts'
 import { CipherVault, WindowsVault, type Vault } from '../../../packages/core/vault.ts'
 import type { Environment, HttpHistoryEntry, SavedRequest } from '../../../packages/contracts/http.ts'
@@ -66,7 +66,9 @@ function start(): void {
 
   const userData = app.getPath('userData')
   const host = new HostClient(join(dist, 'db-host', 'index.cjs'), nativePath, 'DevNex Database Host')
-  const http = new HostClient(join(dist, 'http-host', 'index.cjs'), nativePath, 'DevNex HTTP Host')
+  const http = new HostClient(join(dist, 'http-host', 'index.cjs'), nativePath, 'DevNex HTTP Host', (events) => {
+    if (window && !window.isDestroyed()) window.webContents.send(SOCKET_EVENTS, events)
+  })
   const vault = createVault(userData)
   let window: BrowserWindow | undefined
   const database = createServices({
@@ -109,15 +111,19 @@ function start(): void {
     })
   }
 
-  window = createWindow()
+  const open = () => {
+    window = createWindow()
+    window.on('closed', () => http.stop())
+  }
+  open()
   app.on('activate', () => {
-    if (!BrowserWindow.getAllWindows().length) window = createWindow()
+    if (!BrowserWindow.getAllWindows().length) open()
   })
   app.on('will-quit', () => {
     host.stop()
     http.stop()
   })
-  if (smoke) void runSmoke(window, host, http)
+  if (smoke) void runSmoke(window!, host, http)
 }
 
 void app.whenReady().then(start)

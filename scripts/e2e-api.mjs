@@ -6,6 +6,7 @@ import http from 'node:http'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { echo, fakeWebSocketServer } from '../tests/unit/fake-websocket.mts'
 
 const SECRET = 'e2e-secret-token'
 const api = http.createServer((req, res) => {
@@ -16,6 +17,7 @@ const api = http.createServer((req, res) => {
 })
 await new Promise((r) => api.listen(0, '127.0.0.1', r))
 const base = `127.0.0.1:${api.address().port}`
+const feed = await fakeWebSocketServer(echo)
 
 const packaged = process.env.DEVNEX_APP
 const userData = mkdtempSync(join(tmpdir(), 'devnex-e2e-api-'))
@@ -125,6 +127,17 @@ try {
   await until('history recorded', `document.querySelector('[aria-label=History]')?.textContent.includes('{{base}}/slow')`)
   await click('[aria-label=Composer] button', 'History')
 
+  await set('[aria-label=URL]', `ws://${feed.address}/feed`)
+  await until('composer offers to connect', `[...document.querySelectorAll('[aria-label=Composer] button')].some((b) => b.textContent === 'Connect')`)
+  await click('[aria-label=Composer] button', 'Connect')
+  await until('socket connects', `${card(2)}?.querySelector('[data-status]')?.textContent === 'Connected'`)
+  await set('[aria-label=Message]', 'hello socket')
+  await click('article button', 'Send')
+  await until('message echoed back', `${card(2)}.querySelector('[data-message=in]')?.textContent.includes('hello socket')`)
+  await screenshot('api-socket')
+  await click('article button', 'Disconnect')
+  await until('socket closes', `${card(2)}.querySelector('[data-status]').textContent === 'Closed 1000'`)
+
   const stored = readdirSync(userData).filter((f) => f.endsWith('.json'))
     .map((f) => readFileSync(join(userData, f), 'utf8')).join()
   if (!stored.includes('{{token}}') || stored.includes(SECRET)) throw new Error('Secret handling on disk is wrong')
@@ -146,6 +159,7 @@ try {
   app.kill()
   api.closeAllConnections()
   api.close()
+  feed.close()
   await sleep(1000)
   rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
 }

@@ -110,3 +110,21 @@ describe('storage', () => {
     expect(vault.get('k')).toBeNull()
   })
 })
+
+// Both Credential Manager tests live in this file: concurrent writes from separate test
+// processes can be lost by Windows.
+describe.runIf(process.platform === 'win32')('long secrets in Credential Manager', () => {
+  it('splits and rejoins them, and shrinks cleanly', () => {
+    const vault = new WindowsVault(`DevNexTest-long-${process.pid}`)
+    const long = 'é'.repeat(4000)
+    try {
+      vault.set('k', long)
+      expect(vault.get('k')).toBe(long)
+      vault.set('k', 'short')
+      expect(vault.get('k')).toBe('short')
+    } finally {
+      vault.delete('k')
+    }
+    expect(vault.get('k')).toBeNull()
+  })
+})

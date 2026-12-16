@@ -34,6 +34,9 @@ export interface NativeAddon {
     finish(): void
     result(): ParsedResponse
   }
+  WsParser: new (maxMessageBytes: number) => {
+    push(chunk: Buffer): { opcode: number; data: Buffer }[]
+  }
   // Present on Windows only.
   credentialWrite?(target: string, secret: Buffer): void
   credentialRead?(target: string): Buffer | null

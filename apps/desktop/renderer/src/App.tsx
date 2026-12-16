@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ConnectionStatus } from '../../../../packages/contracts/driver.ts'
-import type { Environment } from '../../../../packages/contracts/http.ts'
+import type { Environment, SocketEvent } from '../../../../packages/contracts/http.ts'
 import type { HistoryEntry, Profile } from '../../../../packages/contracts/ipc.ts'
 import { api } from './api.ts'
 import { ApiAtlas } from './ApiAtlas.tsx'
@@ -13,10 +13,14 @@ import { HttpComposer } from './HttpComposer.tsx'
 import { HttpRunCard, type HttpRun } from './HttpRunCard.tsx'
 import { hueFor } from './hue.ts'
 import { RunCard, type Run } from './RunCard.tsx'
+import { SocketCard } from './SocketCard.tsx'
+import { applySocketEvents, isLive, type SocketRun } from './socket-run.ts'
 import { SqlEditor } from './SqlEditor.tsx'
 import { useApiStudio } from './useApiStudio.ts'
 
 /** Old cards are dropped so a long session does not keep every result in memory. */
+type StreamRun = Run | HttpRun | SocketRun
+
 const MAX_RUNS = 30
 
 export function App() {
@@ -25,7 +29,7 @@ export function App() {
   const [activeId, setActiveId] = useState<string>()
   const [database, setDatabase] = useState<string>()
   const [inTransaction, setInTransaction] = useState<Record<string, boolean>>({})
-  const [runs, setRuns] = useState<(Run | HttpRun)[]>([])
+  const [runs, setRuns] = useState<StreamRun[]>([])
   const [studio, setStudio] = useState<'data' | 'api'>(() => (localStorage.getItem('studio') === 'api' ? 'api' : 'data'))
   const [envDialog, setEnvDialog] = useState<{ environment?: Environment }>()
   const [draft, setDraft] = useState({ sql: 'SELECT VERSION();', version: 0 })
@@ -48,11 +52,22 @@ export function App() {
   const say = useCallback((text: string, bad = false) => setNotice({ text, bad }), [])
   const refresh = useCallback(() => api.listProfiles().then(setProfiles, (e: Error) => say(e.message, true)), [say])
 
-  const addRun = useCallback((run: Run | HttpRun) => setRuns((all) => [...all, run].slice(-MAX_RUNS)), [])
-  const patchRun = (id: string, change: Partial<Run> | Partial<HttpRun>) =>
-    setRuns((all) => all.map((r) => (r.id === id ? ({ ...r, ...change } as Run | HttpRun) : r)))
+  const addRun = useCallback((run: StreamRun) => setRuns((all) => {
+    const next = [...all, run]
+    // Open sockets are never pushed out of the stream: they would keep running unseen.
+    while (next.length > MAX_RUNS) {
+      const oldest = next.findIndex((r) => !isLive(r))
+      if (oldest < 0) break
+      next.splice(oldest, 1)
+    }
+    return next
+  }), [])
+  const patchRun = (id: string, change: Partial<Run> | Partial<HttpRun> | Partial<SocketRun>, onlyIfStatus?: string) =>
+    setRuns((all) => all.map((r) =>
+      r.id === id && (!onlyIfStatus || r.status === onlyIfStatus) ? ({ ...r, ...change } as StreamRun) : r))
+  const onSocket = useCallback((events: SocketEvent[]) => setRuns((all) => applySocketEvents(all, events)), [])
   const dropRun = (id: string) => setRuns((all) => all.filter((r) => r.id !== id))
-  const apiStudio = useApiStudio({ say, add: addRun, update: patchRun })
+  const apiStudio = useApiStudio({ say, add: addRun, update: patchRun, onSocket })
   useEffect(() => localStorage.setItem('studio', studio), [studio])
 
   useEffect(() => { void refresh() }, [refresh])
@@ -286,7 +301,9 @@ export function App() {
             )}
             {runs.map((r, i) => (
               <div key={r.id} className={`shrink-0 ${i === 0 ? 'mt-auto' : ''}`}>
-                {r.kind === 'http' ? (
+                {r.kind === 'ws' ? (
+                  <SocketCard run={r} onSend={(data) => apiStudio.sendMessage(r.id, data)} onClose={() => apiStudio.disconnect(r.id)} onReuse={(request) => { setStudio('api'); apiStudio.reuse(request) }} onDismiss={() => dropRun(r.id)} />
+                ) : r.kind === 'http' ? (
                   <HttpRunCard run={r} onReuse={(request) => { setStudio('api'); apiStudio.reuse(request) }} onCancel={() => apiStudio.cancel(r.id)} onDismiss={() => dropRun(r.id)} />
                 ) : (
                   <RunCard run={r} onReuse={(sql) => { setStudio('data'); load(sql) }} onCancel={() => void cancel(r)} onDismiss={() => dropRun(r.id)} />
@@ -310,7 +327,7 @@ export function App() {
                   ))}
                 </div>
               )}
-              <HttpComposer draft={apiStudio.draft} busy={apiStudio.busy} environment={apiStudio.environment?.name} onChange={apiStudio.change} onSend={() => void apiStudio.send()} onSave={() => void apiStudio.save()} onHistory={apiStudio.toggleHistory} />
+              <HttpComposer draft={apiStudio.draft} socket={apiStudio.socket} busy={apiStudio.busy} environment={apiStudio.environment?.name} onChange={apiStudio.change} onSend={() => void apiStudio.send()} onSave={() => void apiStudio.save()} onHistory={apiStudio.toggleHistory} />
             </section>
           )}
           {studio === 'data' && (

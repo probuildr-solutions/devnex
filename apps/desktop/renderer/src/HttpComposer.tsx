@@ -4,8 +4,10 @@ import type { HttpDraft } from './http-draft.ts'
 
 const TABS = ['headers', 'body', 'auth', 'options'] as const
 
-export function HttpComposer({ draft, busy, environment, onChange, onSend, onSave, onHistory }: {
+export function HttpComposer({ draft, socket, busy, environment, onChange, onSend, onSave, onHistory }: {
   draft: HttpDraft
+  /** A ws:// or wss:// URL: connect rather than send. */
+  socket: boolean
   busy: boolean
   environment?: string
   onChange(change: Partial<HttpDraft>): void
@@ -31,19 +33,23 @@ export function HttpComposer({ draft, busy, environment, onChange, onSend, onSav
   return (
     <div onKeyDown={submit}>
       <div className="flex items-center gap-2 px-3 pt-3">
-        <select aria-label="Method" className="field w-28 font-semibold text-accent" value={draft.method} onChange={(e) => onChange({ method: e.target.value as HttpDraft['method'] })}>
-          {METHODS.map((m) => <option key={m}>{m}</option>)}
-        </select>
+        {socket ? (
+          <span className="field w-28 font-semibold text-accent" title="WebSocket">WS</span>
+        ) : (
+          <select aria-label="Method" className="field w-28 font-semibold text-accent" value={draft.method} onChange={(e) => onChange({ method: e.target.value as HttpDraft['method'] })}>
+            {METHODS.map((m) => <option key={m}>{m}</option>)}
+          </select>
+        )}
         <input
           aria-label="URL"
           className="field flex-1 font-mono"
-          placeholder="https://api.example.com/users  or  {{base}}/users"
+          placeholder="https://api.example.com/users, wss://… or {{base}}/users"
           spellCheck={false}
           value={draft.url}
           onChange={(e) => onChange({ url: e.target.value })}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) onSend() }}
         />
-        <button className="btn btn-primary" disabled={busy || !draft.url.trim()} onClick={onSend}>Send ↑</button>
+        <button className="btn btn-primary" disabled={busy || !draft.url.trim()} onClick={onSend}>{socket ? 'Connect' : 'Send ↑'}</button>
       </div>
 
       {tab && (
@@ -51,7 +57,7 @@ export function HttpComposer({ draft, busy, environment, onChange, onSend, onSav
           {tab === 'headers' && (
             <textarea aria-label="Headers" className="field h-28 resize-y font-mono text-xs" spellCheck={false} placeholder={'Accept: application/json\n# lines starting with # are not sent'} value={draft.headers} onChange={(e) => onChange({ headers: e.target.value })} />
           )}
-          {tab === 'body' && (
+          {tab === 'body' && !socket && (
             <div className="space-y-1">
               <select aria-label="Body type" className="field w-48" value={draft.bodyType} onChange={(e) => onChange({ bodyType: e.target.value as HttpDraft['bodyType'] })}>
                 <option value="none">No body</option>
@@ -83,7 +89,7 @@ export function HttpComposer({ draft, busy, environment, onChange, onSend, onSav
           )}
           {tab === 'options' && (
             <div className="flex gap-4">
-              <label className="flex items-center gap-2"><input type="checkbox" checked={draft.followRedirects} onChange={(e) => onChange({ followRedirects: e.target.checked })} />Follow redirects</label>
+              {!socket && <label className="flex items-center gap-2"><input type="checkbox" checked={draft.followRedirects} onChange={(e) => onChange({ followRedirects: e.target.checked })} />Follow redirects</label>}
               <label className="flex items-center gap-2"><input type="checkbox" checked={draft.verifyTls} onChange={(e) => onChange({ verifyTls: e.target.checked })} />Verify TLS certificates</label>
             </div>
           )}
@@ -100,7 +106,7 @@ export function HttpComposer({ draft, busy, environment, onChange, onSend, onSav
       )}
 
       <div className="flex items-center gap-1 px-3 py-2">
-        {TABS.map((t) => (
+        {TABS.filter((t) => !socket || t !== 'body').map((t) => (
           <button key={t} className={`ghost capitalize ${tab === t ? 'bg-raised text-text' : ''}`} aria-expanded={tab === t} onClick={() => setTab(tab === t ? undefined : t)}>
             {t} {badge[t] && <span className="text-accent">{badge[t]}</span>}
           </button>

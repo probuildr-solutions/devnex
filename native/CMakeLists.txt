@@ -10,6 +10,7 @@ add_library(${PROJECT_NAME} SHARED
   src/mysql_codec.cpp
   src/pg_codec.cpp
   src/http_parser.cpp
+  src/ws_codec.cpp
   src/credentials.cpp
   ${CMAKE_JS_SRC})
 

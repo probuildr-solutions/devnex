@@ -11,7 +11,9 @@ Database server                       C++ addon (framing, row decoding)
 ```
 
 API requests take the same path through a second utility process, the HTTP host, which runs the
-[HTTP engine](../../native/protocol-engines/http/README.md).
+[HTTP engine](../../native/protocol-engines/http/README.md) and
+[WebSocket engine](../../native/protocol-engines/websocket/README.md). Socket traffic is the one thing
+pushed to the UI: the host batches it, main forwards it, and the preload exposes a single subscription.
 
 ## Decisions
 

@@ -1,15 +1,17 @@
 // State and actions for API Studio. The stream itself belongs to App and is shared with queries.
 import { useCallback, useEffect, useState } from 'react'
-import type { Environment, HttpHistoryEntry, RequestSpec, SavedRequest } from '../../../../packages/contracts/http.ts'
+import type { Environment, HttpHistoryEntry, RequestSpec, SavedRequest, SocketEvent } from '../../../../packages/contracts/http.ts'
 import { api } from './api.ts'
 import { emptyDraft, fromSpec, toSpec, type HttpDraft } from './http-draft.ts'
 import type { HttpRun } from './HttpRunCard.tsx'
 import { hueFor } from './hue.ts'
+import { isSocketUrl, type SocketRun } from './socket-run.ts'
 
-export function useApiStudio({ say, add, update }: {
+export function useApiStudio({ say, add, update, onSocket }: {
   say(text: string, bad?: boolean): void
-  add(run: HttpRun): void
-  update(id: string, change: Partial<HttpRun>): void
+  add(run: HttpRun | SocketRun): void
+  update(id: string, change: Partial<HttpRun> | Partial<SocketRun>, onlyIfStatus?: string): void
+  onSocket(events: SocketEvent[]): void
 }) {
   const [draft, setDraft] = useState<HttpDraft>(emptyDraft)
   const [requests, setRequests] = useState<SavedRequest[]>([])
@@ -25,6 +27,26 @@ export function useApiStudio({ say, add, update }: {
     api.listEnvironments().then(setEnvironments, fail)
   }, [fail])
   useEffect(reload, [reload])
+  useEffect(() => api.onSocketEvents(onSocket), [onSocket])
+
+  const socket = isSocketUrl(draft.url, environment?.variables)
+
+  const connect = async () => {
+    const id = crypto.randomUUID()
+    const request = toSpec(draft)
+    add({
+      kind: 'ws', id, request, environmentName: environment?.name,
+      hue: environment ? hueFor(environment.id) : 255, startedAt: Date.now(), status: 'connecting',
+      messages: [], lost: 0,
+    })
+    try {
+      const { protocol } = await api.openSocket({ sessionId: id, environmentId: environment?.id, request })
+      // The server may already have closed it again.
+      update(id, { status: 'open', protocol }, 'connecting')
+    } catch (e) {
+      update(id, { status: 'error', error: (e as Error).message }, 'connecting')
+    }
+  }
 
   const selectEnvironment = (id?: string) => {
     setEnvironmentId(id)
@@ -35,7 +57,9 @@ export function useApiStudio({ say, add, update }: {
   const change = (patch: Partial<HttpDraft>) => setDraft((d) => ({ ...d, ...patch }))
 
   const send = async () => {
-    if (!draft.url.trim() || sending) return
+    if (!draft.url.trim()) return
+    if (socket) return connect()
+    if (sending) return
     const id = crypto.randomUUID()
     const request = toSpec(draft)
     add({
@@ -71,8 +95,8 @@ export function useApiStudio({ say, add, update }: {
   }
 
   return {
-    draft, change, send, save, remove, requests, environments, environment, selectEnvironment, reload,
-    busy: sending > 0,
+    draft, socket, change, send, save, remove, requests, environments, environment, selectEnvironment, reload,
+    busy: !socket && sending > 0,
     history,
     closeHistory: () => setHistory(undefined),
     toggleHistory: () => (history ? setHistory(undefined) : void api.httpHistory().then(setHistory, fail)),
@@ -81,6 +105,9 @@ export function useApiStudio({ say, add, update }: {
       setHistory(undefined)
     },
     cancel: (id: string) => void api.cancelHttp(id).catch(fail),
+    sendMessage: (sessionId: string, data: string) =>
+      api.sendSocket({ sessionId, data }).then(() => true, (e: Error) => (fail(e), false)),
+    disconnect: (id: string) => void api.closeSocket(id).catch(fail),
     clear: () => setDraft(emptyDraft),
   }
 }

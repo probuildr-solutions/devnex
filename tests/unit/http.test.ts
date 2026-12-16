@@ -1,14 +1,11 @@
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import http from 'node:http'
 import https from 'node:https'
 import net from 'node:net'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { brotliCompressSync, gzipSync } from 'node:zlib'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { loadNative } from '../../native/index.ts'
 import { send, serializeHead } from '../../native/protocol-engines/http/client.ts'
+import { certificate } from './certificate.ts'
 
 const native = loadNative()
 const parse = (wire: string, { head = false, max = 1 << 20, step = 0, close = false } = {}) => {
@@ -180,20 +177,6 @@ describe('send', () => {
   })
 })
 
-function certificate(): { key: Buffer; cert: Buffer } | undefined {
-  const dir = mkdtempSync(join(tmpdir(), 'devnex-tls-'))
-  try {
-    execFileSync('openssl', [
-      'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=localhost',
-      '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1', '-keyout', join(dir, 'k'), '-out', join(dir, 'c'),
-    ], { stdio: 'ignore', env: { ...process.env, MSYS_NO_PATHCONV: '1' } })
-    return { key: readFileSync(join(dir, 'k')), cert: readFileSync(join(dir, 'c')) }
-  } catch {
-    return undefined
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-}
 const pair = certificate()
 
 describe.runIf(pair)('HTTPS', () => {

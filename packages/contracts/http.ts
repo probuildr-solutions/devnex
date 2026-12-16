@@ -25,6 +25,28 @@ export type RequestSpec = z.output<typeof RequestSpec>
 export const SendInput = z.strictObject({ executionId: Id, environmentId: Id.optional(), request: RequestSpec })
 export type SendInput = z.input<typeof SendInput>
 
+export const SocketOpenInput = z.strictObject({ sessionId: Id, environmentId: Id.optional(), request: RequestSpec })
+export type SocketOpenInput = z.input<typeof SocketOpenInput>
+export const SocketSendInput = z.strictObject({ sessionId: Id, data: z.string().max(1_000_000) })
+export type SocketSendInput = z.input<typeof SocketSendInput>
+
+export interface SocketMessage {
+  direction: 'in' | 'out'
+  kind: 'text' | 'binary'
+  /** Binary data is shown as hex. Long messages are cut; `bytes` is the full size. */
+  text: string
+  bytes: number
+  at: number
+}
+
+export type SocketEvent =
+  | { type: 'message'; sessionId: string; message: SocketMessage }
+  /** Messages discarded because they arrived faster than the UI can take them. */
+  | { type: 'dropped'; sessionId: string; count: number }
+  | { type: 'closed'; sessionId: string; code: number; reason: string }
+  /** The host process ended, taking every session with it. */
+  | { type: 'host-exit' }
+
 export const SavedRequestInput = z.strictObject({
   id: Id.optional(),
   collection: z.string().trim().max(128).default(''),

@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createApiServices } from '../../apps/desktop/main/api-services.ts'
 import { RequestSpec, type Environment, type HttpHistoryEntry, type SavedRequest } from '../../packages/contracts/http.ts'
 import { JsonStore } from '../../packages/core/profile-store.ts'
-import { WindowsVault } from '../../packages/core/vault.ts'
 
 let dir: string
 beforeEach(() => (dir = mkdtempSync(join(tmpdir(), 'devnex-api-'))))
@@ -76,21 +75,5 @@ describe('API services', () => {
     expect(secrets.get(key)).toBe('T0PSECRET')
     await services.saveEnvironment({ ...env, variables: [] })
     expect(secrets.has(key)).toBe(false)
-  })
-})
-
-describe.runIf(process.platform === 'win32')('long secrets in Credential Manager', () => {
-  it('splits and rejoins them, and shrinks cleanly', () => {
-    const vault = new WindowsVault(`DevNexTest-long-${process.pid}`)
-    const long = 'é'.repeat(4000)
-    try {
-      vault.set('k', long)
-      expect(vault.get('k')).toBe(long)
-      vault.set('k', 'short')
-      expect(vault.get('k')).toBe('short')
-    } finally {
-      vault.delete('k')
-    }
-    expect(vault.get('k')).toBeNull()
   })
 })

@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import {
-  EnvironmentInput, SavedRequestInput, SendInput,
+  EnvironmentInput, SavedRequestInput, SendInput, SocketOpenInput, SocketSendInput,
   type Environment, type HttpHistoryEntry, type HttpResponseData, type RequestSpec, type SavedRequest,
 } from '../../../packages/contracts/http.ts'
 import type { DevNexApi } from '../../../packages/contracts/ipc.ts'
@@ -18,7 +18,7 @@ export interface ApiDeps {
 }
 
 type ApiMethods = Pick<DevNexApi,
-  'sendHttp' | 'cancelHttp' | 'listRequests' | 'saveRequest' | 'deleteRequest' |
+  'sendHttp' | 'cancelHttp' | 'openSocket' | 'sendSocket' | 'closeSocket' | 'listRequests' | 'saveRequest' | 'deleteRequest' |
   'listEnvironments' | 'saveEnvironment' | 'deleteEnvironment' | 'httpHistory'>
 
 const secretKey = (environment: string, name: string) => `env:${environment}:${name}`
@@ -84,22 +84,48 @@ export function createApiServices({ requests, environments, httpHistory, vault, 
     return found
   }
 
+  const wireFor = (request: RequestSpec, environmentId?: string) => {
+    const env = environmentId ? environment(environmentId) : undefined
+    return resolve(request, (name) => {
+      const variable = env?.variables.find((v) => v.name === name)
+      if (!variable) return undefined
+      return variable.secret ? (vault.get(secretKey(env!.id, name)) ?? undefined) : variable.value
+    })
+  }
+  /** Call when the request starts. History keeps the template, so filled-in secrets never reach it. */
+  const recorder = (request: RequestSpec) => {
+    const started = Date.now()
+    return (status?: number) =>
+      httpHistory.set(
+        [{ at: new Date(started).toISOString(), request: scrub(request), status, durationMs: Date.now() - started },
+          ...httpHistory.get()].slice(0, 200),
+      )
+  }
+
   return {
+    async openSocket(input) {
+      const { sessionId, environmentId, request } = SocketOpenInput.parse(input)
+      const { url, headers, verifyTls } = wireFor({ ...request, bodyType: 'none' }, environmentId)
+      const record = recorder(request)
+      try {
+        const opened = await http.call<{ protocol: string }>('openSocket', { sessionId, options: { url, headers, verifyTls } })
+        record(101)
+        return opened
+      } catch (error) {
+        record()
+        throw error
+      }
+    },
+    async sendSocket(input) {
+      await http.call('sendSocket', SocketSendInput.parse(input))
+    },
+    async closeSocket(id) {
+      await http.call('closeSocket', { sessionId: z.uuid().parse(id) })
+    },
     async sendHttp(input) {
       const { executionId, environmentId, request } = SendInput.parse(input)
-      const env = environmentId ? environment(environmentId) : undefined
-      const wire = resolve(request, (name) => {
-        const variable = env?.variables.find((v) => v.name === name)
-        if (!variable) return undefined
-        return variable.secret ? (vault.get(secretKey(env!.id, name)) ?? undefined) : variable.value
-      })
-      const started = Date.now()
-      // History keeps the template, so secrets filled in from variables never reach it.
-      const record = (status?: number) =>
-        httpHistory.set(
-          [{ at: new Date(started).toISOString(), request: scrub(request), status, durationMs: Date.now() - started },
-            ...httpHistory.get()].slice(0, 200),
-        )
+      const wire = wireFor(request, environmentId)
+      const record = recorder(request)
       try {
         const response = await http.call<HttpResponseData>('send', { executionId, request: wire })
         record(response.status)

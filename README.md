@@ -2,7 +2,7 @@
 
 A desktop IDE for developers. This repository currently holds the desktop shell, one in-house
 C++ addon, in-house drivers for MySQL and PostgreSQL, and a first version of API Studio on an in-house
-HTTP engine.
+HTTP and WebSocket engines.
 
 ## Requirements
 
@@ -33,9 +33,9 @@ See [testing](docs/development/testing.md) for tests against a real MySQL server
 | `apps/desktop/preload` | The only bridge exposed to the UI |
 | `apps/desktop/renderer` | React and Tailwind workspace |
 | `apps/desktop/db-host` | Utility process that runs database drivers |
-| `apps/desktop/http-host` | Utility process that sends API requests |
-| `native/src` | C++ addon: MySQL, PostgreSQL and HTTP parsing, Windows Credential Manager |
-| `native/protocol-engines` | HTTP engine |
+| `apps/desktop/http-host` | Utility process for API requests and WebSocket sessions |
+| `native/src` | C++ addon: MySQL, PostgreSQL, HTTP and WebSocket parsing, Windows Credential Manager |
+| `native/protocol-engines` | HTTP and WebSocket engines |
 | `native/database-drivers` | MySQL and PostgreSQL drivers |
 | `packages/contracts` | Typed contracts and input schemas |
 | `packages/core` | Local storage and credential vault |
@@ -48,5 +48,6 @@ See [testing](docs/development/testing.md) for tests against a real MySQL server
 - [PostgreSQL driver](docs/database-drivers/postgresql.md)
 - [API Studio](docs/api-studio/overview.md)
 - [HTTP engine](native/protocol-engines/http/README.md)
+- [WebSocket engine](native/protocol-engines/websocket/README.md)
 - [Security](docs/security/security.md)
 - [Backlog and status](docs/development/backlog.md)

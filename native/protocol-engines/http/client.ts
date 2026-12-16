@@ -48,7 +48,14 @@ export function parseUrl(text: string, base?: URL): URL {
   return url
 }
 
-export function serializeHead(method: string, url: URL, headers: [string, string][], body?: Buffer): Buffer {
+export function serializeHead(
+  method: string,
+  url: URL,
+  headers: [string, string][],
+  body?: Buffer,
+  /** Lines the engine controls, in place of `Connection: close`. */
+  connection: [string, string][] = [['Connection', 'close']],
+): Buffer {
   if (!TOKEN.test(method)) throw new HttpError('Invalid method', 'INVALID_REQUEST')
   const lines = new Map<string, [string, string][]>()
   for (const [name, value] of headers) {
@@ -72,7 +79,7 @@ export function serializeHead(method: string, url: URL, headers: [string, string
   if (body?.length || ['POST', 'PUT', 'PATCH'].includes(method)) {
     lines.set('content-length', [['Content-Length', String(body?.length ?? 0)]])
   }
-  const all = [...host, ...[...lines.values()].flat(), ['Connection', 'close']]
+  const all = [...host, ...[...lines.values()].flat(), ...connection]
   return Buffer.from(
     `${method} ${url.pathname}${url.search} HTTP/1.1\r\n${all.map(([n, v]) => `${n}: ${v}\r\n`).join('')}\r\n`,
     'latin1',
