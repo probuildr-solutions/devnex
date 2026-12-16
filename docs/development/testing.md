@@ -33,6 +33,9 @@ DEVNEX_SSH_HOST=127.0.0.1 DEVNEX_SSH_KEYS=/tmp/devnex-ssh-keys npx vitest run te
 npm run e2e:ssh
 ```
 
+Set `DEVNEX_TUNNEL_DB` to the address of a MySQL server the SSH container can reach, and
+`DEVNEX_PASSWORD`, to also test a database connection through the tunnel.
+
 ```bash
 docker stop devnex-ssh
 ```

@@ -15,16 +15,21 @@ export interface ServiceDeps {
   vault: Vault
   host: { call<T>(method: string, params: unknown): Promise<T> }
   confirm(message: string, detail: string): Promise<boolean>
+  /** Opens a local port that reaches host:port from an SSH server. */
+  forwarder: {
+    open(serverId: string, forwardId: string, spec: { kind: 'local'; listenPort: 0; targetHost: string; targetPort: number }): Promise<{ port: number }>
+    close(forwardId: string): Promise<void>
+  }
 }
 
-type Target = Pick<Profile, 'engine' | 'host' | 'port' | 'user' | 'tls' | 'allowPublicKeyRetrieval'>
+type Target = Pick<Profile, 'engine' | 'host' | 'port' | 'user' | 'tls' | 'allowPublicKeyRetrieval' | 'tunnel'>
 
 // A stored password must only ever be sent to the server it was saved for, with the same protection.
 const sameTarget = (a: Target, b: Target) =>
   a.engine === b.engine && a.host === b.host && a.port === b.port && a.user === b.user && a.tls === b.tls &&
-  a.allowPublicKeyRetrieval === b.allowPublicKeyRetrieval
+  a.allowPublicKeyRetrieval === b.allowPublicKeyRetrieval && a.tunnel === b.tunnel
 
-export function createServices({ profiles, history, vault, host, confirm }: ServiceDeps) {
+export function createServices({ profiles, history, vault, host, confirm, forwarder }: ServiceDeps) {
   // Profiles saved before there was a second engine are MySQL.
   const all = (): Profile[] => profiles.get().map((p) => ({ ...p, engine: p.engine ?? 'mysql' }))
 
@@ -34,7 +39,18 @@ export function createServices({ profiles, history, vault, host, confirm }: Serv
     return profile
   }
 
-  const toConfig = ({ id: _, name: __, ...rest }: Profile, password: string) => ({ ...rest, password })
+  const toConfig = ({ id: _, name: __, tunnel: ___, ...rest }: Profile, password: string) => ({ ...rest, password })
+
+  /** Points the driver at a local tunnel; certificates are still checked against the real name. */
+  async function reach(profile: Profile, password: string, forwardId: string) {
+    const config = toConfig(profile, password)
+    await forwarder.close(forwardId)
+    if (!profile.tunnel) return config
+    const { port } = await forwarder.open(profile.tunnel, forwardId, {
+      kind: 'local', listenPort: 0, targetHost: profile.host, targetPort: profile.port,
+    })
+    return { ...config, host: '127.0.0.1', port, tlsServerName: profile.host }
+  }
 
   const services = {
     async listProfiles() {
@@ -52,6 +68,7 @@ export function createServices({ profiles, history, vault, host, confirm }: Serv
     async deleteProfile(raw) {
       const id = Id.parse(raw)
       await host.call('disconnect', { connectionId: id })
+      await forwarder.close(`db:${id}`)
       vault.delete(id)
       profiles.set(profiles.get().filter((p) => p.id !== id))
     },
@@ -59,14 +76,29 @@ export function createServices({ profiles, history, vault, host, confirm }: Serv
       const { password, id, ...fields } = ProfileInput.parse(input)
       let secret = password
       if (secret === undefined && id && sameTarget(find(id), fields)) secret = vault.get(id) ?? ''
-      return host.call('test', toConfig({ ...fields, id: '' }, secret ?? ''))
+      const forwardId = `db-test:${randomUUID()}`
+      try {
+        return await host.call('test', await reach({ ...fields, id: '' }, secret ?? '', forwardId))
+      } finally {
+        await forwarder.close(forwardId)
+      }
     },
     async connect(raw) {
       const profile = find(Id.parse(raw))
-      return host.call('connect', { connectionId: profile.id, config: toConfig(profile, vault.get(profile.id) ?? '') })
+      const forwardId = `db:${profile.id}`
+      await host.call('disconnect', { connectionId: profile.id })
+      const config = await reach(profile, vault.get(profile.id) ?? '', forwardId)
+      try {
+        return await host.call('connect', { connectionId: profile.id, config })
+      } catch (error) {
+        await forwarder.close(forwardId)
+        throw error
+      }
     },
     async disconnect(raw) {
-      await host.call('disconnect', { connectionId: Id.parse(raw) })
+      const id = Id.parse(raw)
+      await host.call('disconnect', { connectionId: id })
+      await forwarder.close(`db:${id}`)
     },
     async databases(raw) {
       return host.call('databases', { connectionId: Id.parse(raw) })

@@ -9,7 +9,7 @@ import type { DevNexApi } from '../../../packages/contracts/ipc.ts'
 import { createApiServices } from './api-services.ts'
 import { HostClient } from './host-client.ts'
 import { createSshServices } from './ssh-services.ts'
-import type { Server } from '../../../packages/contracts/ssh.ts'
+import type { Server, Tunnel } from '../../../packages/contracts/ssh.ts'
 import type { KnownHostKey } from '../../../native/protocol-engines/ssh/transport.ts'
 import { createServices } from './services.ts'
 import { runSmoke } from './smoke.ts'
@@ -79,7 +79,37 @@ function start(): void {
   const ssh = new HostClient(join(dist, 'ssh-host', 'index.cjs'), nativePath, 'DevNex SSH Host', (events) => {
     if (window && !window.isDestroyed()) window.webContents.send(SSH_EVENTS, events)
   })
+  const { forwarder, ...remote } = createSshServices({
+    servers: new JsonStore<Server[]>(join(userData, 'servers.json'), []),
+    tunnels: new JsonStore<Tunnel[]>(join(userData, 'tunnels.json'), []),
+    knownHosts: new JsonStore<Record<string, KnownHostKey>>(join(userData, 'known-hosts.json'), {}),
+    vault,
+    ssh,
+    dialogs: {
+      async confirm(message, detail, action) {
+        const { response } = await dialog.showMessageBox(window!, {
+          type: 'warning', message, detail, buttons: ['Cancel', action], defaultId: 0, cancelId: 0,
+        })
+        return response === 1
+      },
+      async pickKeyFile() {
+        const { filePaths } = await dialog.showOpenDialog(window!, {
+          title: 'Choose a private key', properties: ['openFile', 'showHiddenFiles'],
+        })
+        return filePaths[0] ?? null
+      },
+      async pickUploads() {
+        if (testFiles) return [join(testFiles, 'upload.bin')]
+        return (await dialog.showOpenDialog(window!, { title: 'Upload files', properties: ['openFile', 'multiSelections'] })).filePaths
+      },
+      async pickDestination(name) {
+        if (testFiles) return join(testFiles, `downloaded-${name}`)
+        return (await dialog.showSaveDialog(window!, { title: 'Save file', defaultPath: name })).filePath || null
+      },
+    },
+  })
   const database = createServices({
+    forwarder,
     profiles: new JsonStore<Profile[]>(join(userData, 'connections.json'), []),
     history: new JsonStore<HistoryEntry[]>(join(userData, 'history.json'), []),
     vault,
@@ -101,34 +131,7 @@ function start(): void {
       vault,
       http,
     }),
-    ...createSshServices({
-      servers: new JsonStore<Server[]>(join(userData, 'servers.json'), []),
-      knownHosts: new JsonStore<Record<string, KnownHostKey>>(join(userData, 'known-hosts.json'), {}),
-      vault,
-      ssh,
-      dialogs: {
-        async confirm(message, detail, action) {
-          const { response } = await dialog.showMessageBox(window!, {
-            type: 'warning', message, detail, buttons: ['Cancel', action], defaultId: 0, cancelId: 0,
-          })
-          return response === 1
-        },
-        async pickKeyFile() {
-          const { filePaths } = await dialog.showOpenDialog(window!, {
-            title: 'Choose a private key', properties: ['openFile', 'showHiddenFiles'],
-          })
-          return filePaths[0] ?? null
-        },
-        async pickUploads() {
-          if (testFiles) return [join(testFiles, 'upload.bin')]
-          return (await dialog.showOpenDialog(window!, { title: 'Upload files', properties: ['openFile', 'multiSelections'] })).filePaths
-        },
-        async pickDestination(name) {
-          if (testFiles) return join(testFiles, `downloaded-${name}`)
-          return (await dialog.showSaveDialog(window!, { title: 'Save file', defaultPath: name })).filePath || null
-        },
-      },
-    }),
+    ...remote,
   }
 
   for (const channel of CHANNELS) {

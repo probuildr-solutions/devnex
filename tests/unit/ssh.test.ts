@@ -11,7 +11,7 @@ import { loadIdentity } from '../../native/protocol-engines/ssh/keys.ts'
 import { CIPHERS, MACS, PacketStream, protection, sizes } from '../../native/protocol-engines/ssh/packets.ts'
 import type { KnownHostKey } from '../../native/protocol-engines/ssh/transport.ts'
 import * as w from '../../native/protocol-engines/ssh/wire.ts'
-import type { Server } from '../../packages/contracts/ssh.ts'
+import type { Server, Tunnel } from '../../packages/contracts/ssh.ts'
 import { JsonStore } from '../../packages/core/profile-store.ts'
 
 describe('wire', () => {
@@ -110,6 +110,7 @@ describe('SSH services', () => {
     const knownHosts = new JsonStore<Record<string, KnownHostKey>>(join(dir, 'known.json'), {})
     const deps: SshDeps = {
       servers: new JsonStore<Server[]>(join(dir, 'servers.json'), []),
+      tunnels: new JsonStore<Tunnel[]>(join(dir, 'tunnels.json'), []),
       knownHosts,
       vault: { set: (k, v) => void secrets.set(k, v), get: (k) => secrets.get(k) ?? null, delete: (k) => void secrets.delete(k) },
       ssh: {

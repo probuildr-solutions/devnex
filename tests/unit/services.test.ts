@@ -18,6 +18,10 @@ function setup(confirmAnswer = true) {
   const profiles = new JsonStore<Profile[]>(join(dir, 'connections.json'), [])
   const services = createServices({
     profiles,
+    forwarder: {
+      open: async (serverId, forwardId, spec) => (calls.push({ method: 'forward', params: { serverId, forwardId, spec } }), { port: 40_000 }),
+      close: async () => {},
+    },
     history: new JsonStore<HistoryEntry[]>(join(dir, 'history.json'), []),
     vault: {
       set: (k, v) => void secrets.set(k, v),
@@ -29,6 +33,29 @@ function setup(confirmAnswer = true) {
   })
   return { services, secrets, calls }
 }
+
+describe('databases through an SSH tunnel', () => {
+  it('connects the driver to the tunnel and keeps the real name for TLS', async () => {
+    const { services, calls } = setup()
+    const tunnel = '9b1f3c1a-6c1e-4c57-9a7e-0e1f2a3b4c5d'
+    const { id } = await services.saveProfile({ ...input, tunnel })
+    await services.connect(id)
+    expect(calls.find((c) => c.method === 'forward')!.params).toMatchObject({
+      serverId: tunnel, forwardId: `db:${id}`, spec: { targetHost: 'db.internal', targetPort: 3306 },
+    })
+    expect(calls.find((c) => c.method === 'connect')!.params.config).toMatchObject({
+      host: '127.0.0.1', port: 40_000, tlsServerName: 'db.internal',
+    })
+    expect(calls.find((c) => c.method === 'connect')!.params.config).not.toHaveProperty('tunnel')
+  })
+
+  it('forgets the password when the route changes', async () => {
+    const { services, secrets } = setup()
+    const { id } = await services.saveProfile(input)
+    await services.saveProfile({ ...input, id, password: undefined, tunnel: '9b1f3c1a-6c1e-4c57-9a7e-0e1f2a3b4c5d' })
+    expect(secrets.size).toBe(0)
+  })
+})
 
 const input = { name: 'local', host: 'db.internal', port: 3306, user: 'dev', password: 'hunter2' }
 const executionId = '7b1f3c1a-6c1e-4c57-9a7e-0e1f2a3b4c5d'

@@ -2,7 +2,7 @@
 
 A desktop IDE for developers. This repository currently holds the desktop shell, one in-house
 C++ addon, in-house drivers for MySQL and PostgreSQL, and a first version of API Studio on an in-house
-HTTP and WebSocket engines, and SSH with SFTP.
+HTTP and WebSocket engines, and SSH with SFTP and tunnels.
 
 ## Requirements
 

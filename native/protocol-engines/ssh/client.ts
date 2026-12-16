@@ -9,7 +9,7 @@ export { HostKeyError, SshError, type KnownHostKey }
 
 const AUTH = { request: 50, failure: 51, success: 52, banner: 53, info: 60, infoResponse: 61 } as const
 const CONN = {
-  globalRequest: 80, requestFailure: 82, open: 90, openConfirm: 91, openFailure: 92, windowAdjust: 93,
+  globalRequest: 80, requestSuccess: 81, requestFailure: 82, open: 90, openConfirm: 91, openFailure: 92, windowAdjust: 93,
   data: 94, extendedData: 95, eof: 96, close: 97, request: 98, success: 99, failure: 100,
 } as const
 
@@ -40,17 +40,47 @@ export class Channel {
   private sentClose = false
   closed = false
   exitStatus?: number
-  /** Call `consume` with the size once the data has been dealt with, or the server stops sending. */
-  onData: (data: Buffer) => void = (data) => this.consume(data.length)
+  private dataHandler?: (data: Buffer) => void
+  /** Data that arrived before anyone was listening. */
+  private held: Buffer[] = []
+  private eofSeen = false
+  private eofSent = false
   onClose: () => void = () => {}
+  private eofHandler: () => void = () => {}
+
+  /** Call `consume` with the size once the data has been dealt with, or the server stops sending. */
+  set onData(handler: (data: Buffer) => void) {
+    this.dataHandler = handler
+    for (const data of this.held.splice(0)) handler(data)
+  }
+
+  set onEof(handler: () => void) {
+    this.eofHandler = handler
+    if (this.eofSeen) handler()
+  }
 
   constructor(private readonly transport: Transport, readonly localId: number) {}
 
-  open(): Promise<void> {
+  open(type: string, ...extra: Buffer[]): Promise<void> {
     return new Promise((resolve, reject) => {
       this.opened = { resolve, reject }
-      this.transport.send(w.concat(w.byte(CONN.open), w.string('session'), w.uint32(this.localId), w.uint32(WINDOW), w.uint32(MAX_DATA)))
+      this.transport.send(w.concat(w.byte(CONN.open), w.string(type), w.uint32(this.localId), w.uint32(WINDOW), w.uint32(MAX_DATA), ...extra))
     })
+  }
+
+  /** Confirms a channel the server asked for. */
+  accept(remoteId: number, remoteWindow: number, remoteMax: number): void {
+    this.remoteId = remoteId
+    this.remoteWindow = remoteWindow
+    this.remoteMax = Math.max(1, remoteMax)
+    this.transport.send(w.concat(this.head(CONN.openConfirm), w.uint32(this.localId), w.uint32(WINDOW), w.uint32(MAX_DATA)))
+  }
+
+  /** No more data will be sent; the other direction stays open. */
+  sendEof(): void {
+    if (this.closed || this.sentClose || this.eofSent) return
+    this.eofSent = true
+    this.transport.send(this.head(CONN.eof))
   }
 
   private head = (type: number) => w.concat(w.byte(type), w.uint32(this.remoteId))
@@ -106,7 +136,7 @@ export class Channel {
       this.opened = undefined
     } else if (type === CONN.openFailure) {
       reader.uint32()
-      this.opened?.reject(new SshError(`The server refused to open a session: ${reader.text().slice(0, 200)}`, 'REFUSED'))
+      this.opened?.reject(new SshError(`The server refused to open a channel: ${reader.text().slice(0, 200)}`, 'REFUSED'))
       this.opened = undefined
     } else if (type === CONN.windowAdjust) {
       this.remoteWindow = Math.min(0xffffffff, this.remoteWindow + reader.uint32())
@@ -116,7 +146,11 @@ export class Channel {
       const data = reader.string()
       this.received += data.length
       if (this.received > WINDOW) throw new SshError('The server ignored the flow control window')
-      this.onData(data)
+      if (this.dataHandler) this.dataHandler(data)
+      else this.held.push(data)
+    } else if (type === CONN.eof) {
+      this.eofSeen = true
+      this.eofHandler()
     } else if (type === CONN.request) {
       const name = reader.text()
       const wantReply = reader.bool()
@@ -147,6 +181,10 @@ export class SshClient {
   private authFailed?: (error: Error) => void
   private keepalive?: NodeJS.Timeout
   onClose: (error: Error) => void = () => {}
+  /** Replies to global requests arrive in the order they were sent. */
+  private readonly globalReplies: ((reply: Reader | undefined) => void)[] = []
+  /** A connection the server received for a remote forward. Set it to accept them. */
+  onForwarded?: (port: number, accept: () => Channel, refuse: () => void) => void
 
   private constructor(private readonly transport: Transport) {
     transport.onMessage = (type, reader) => this.handle(type, reader)
@@ -154,6 +192,7 @@ export class SshClient {
       clearInterval(this.keepalive)
       this.authFailed?.(error)
       for (const channel of this.channels.values()) channel.destroy()
+      for (const reply of this.globalReplies.splice(0)) reply(undefined)
       this.channels.clear()
       this.onClose(error)
     }
@@ -172,10 +211,7 @@ export class SshClient {
     try {
       await transport.start()
       await client.authenticate(options)
-      client.keepalive = setInterval(
-        () => transport.send(w.concat(w.byte(CONN.globalRequest), w.string('keepalive@openssh.com'), w.bool(true))),
-        KEEPALIVE_MS,
-      )
+      client.keepalive = setInterval(() => void client.globalRequest('keepalive@openssh.com'), KEEPALIVE_MS)
       return client
     } catch (error) {
       transport.close()
@@ -252,9 +288,9 @@ export class SshClient {
       reader.text()
       if (reader.bool()) this.transport.send(w.byte(CONN.requestFailure))
     } else if (type === CONN.open) {
-      // We never ask the server to open channels back to us.
-      reader.text()
-      this.transport.send(w.concat(w.byte(CONN.openFailure), w.uint32(reader.uint32()), w.uint32(1), w.string('Refused'), w.string('')))
+      this.incoming(reader)
+    } else if (type === CONN.requestSuccess || type === CONN.requestFailure) {
+      this.globalReplies.shift()?.(type === CONN.requestSuccess ? reader : undefined)
     } else if (type >= CONN.openConfirm && type <= CONN.failure) {
       const id = reader.uint32()
       const channel = this.channels.get(id)
@@ -264,10 +300,56 @@ export class SshClient {
     }
   }
 
-  private async channel(): Promise<Channel> {
+  /** The only channels the server may open are connections for a forward we asked for. */
+  private incoming(reader: Reader): void {
+    const type = reader.text()
+    const remoteId = reader.uint32()
+    const window = reader.uint32()
+    const max = reader.uint32()
+    const refuse = () =>
+      this.transport.send(w.concat(w.byte(CONN.openFailure), w.uint32(remoteId), w.uint32(1), w.string('Refused'), w.string('')))
+    if (type !== 'forwarded-tcpip' || !this.onForwarded) return refuse()
+    reader.text()
+    this.onForwarded(
+      reader.uint32(),
+      () => {
+        const channel = new Channel(this.transport, this.nextChannel++)
+        this.channels.set(channel.localId, channel)
+        channel.accept(remoteId, window, max)
+        return channel
+      },
+      refuse,
+    )
+  }
+
+  private globalRequest(name: string, ...payload: Buffer[]): Promise<Reader | undefined> {
+    return new Promise((resolve) => {
+      this.globalReplies.push(resolve)
+      this.transport.send(w.concat(w.byte(CONN.globalRequest), w.string(name), w.bool(true), ...payload))
+    })
+  }
+
+  /** Asks the server to listen and send connections back. Returns the port it chose. */
+  async remoteForward(bind: string, port: number): Promise<number> {
+    const reply = await this.globalRequest('tcpip-forward', w.string(bind), w.uint32(port))
+    if (!reply) throw new SshError(`The server refused to listen on port ${port || '(any)'}`, 'REFUSED')
+    return port || reply.uint32()
+  }
+
+  /** A connection from the server's side to host:port. */
+  async directTcpip(host: string, port: number, originHost = '127.0.0.1', originPort = 0): Promise<Channel> {
+    return this.channel('direct-tcpip', w.string(host), w.uint32(port), w.string(originHost), w.uint32(originPort))
+  }
+
+  private async channel(type = 'session', ...extra: Buffer[]): Promise<Channel> {
     const channel = new Channel(this.transport, this.nextChannel++)
     this.channels.set(channel.localId, channel)
-    await channel.open()
+    try {
+      await channel.open(type, ...extra)
+    } catch (error) {
+      this.channels.delete(channel.localId)
+      throw error
+    }
     return channel
   }
 

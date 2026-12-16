@@ -31,6 +31,25 @@ export const RemoveInput = z.strictObject({ sessionId: Id, path: RemotePath, dir
 export const RenameInput = z.strictObject({ sessionId: Id, from: RemotePath, to: RemotePath })
 export const ChmodInput = z.strictObject({ sessionId: Id, path: RemotePath, mode: z.number().int().min(0).max(0o7777) })
 
+const Port = z.number().int().min(1).max(65535)
+const TargetHost = z.string().trim().min(1).max(255).regex(/^[^\s/]+$/, 'Host must not contain spaces or slashes')
+const tunnelBase = {
+  id: Id.optional(),
+  name: z.string().trim().min(1).max(64),
+  serverId: Id,
+  /** 0 picks any free port. */
+  listenPort: z.number().int().min(0).max(65535),
+}
+export const TunnelInput = z.discriminatedUnion('kind', [
+  z.strictObject({ ...tunnelBase, kind: z.literal('local'), targetHost: TargetHost, targetPort: Port }),
+  z.strictObject({ ...tunnelBase, kind: z.literal('remote'), targetHost: TargetHost, targetPort: Port }),
+  z.strictObject({ ...tunnelBase, kind: z.literal('dynamic') }),
+])
+export type TunnelInput = z.input<typeof TunnelInput>
+export type Tunnel = TunnelInput & { id: string }
+export const StartTunnelInput = z.strictObject({ runId: Id, tunnelId: Id })
+export type StartTunnelInput = z.input<typeof StartTunnelInput>
+
 export type ShellInput = z.input<typeof ShellInput>
 export type ShellData = z.input<typeof ShellData>
 export type ShellSize = z.input<typeof ShellSize>
@@ -68,4 +87,6 @@ export type SshEvent =
   | { type: 'data'; sessionId: string; data: Uint8Array }
   | { type: 'closed'; sessionId: string; reason: string }
   | { type: 'transfer'; transfer: Transfer }
+  | { type: 'tunnel'; forwardId: string; connections: number; received: number; sent: number }
+  | { type: 'tunnel-closed'; forwardId: string; reason: string }
   | { type: 'host-exit' }

@@ -12,6 +12,8 @@ export type TlsMode = 'disabled' | 'preferred' | 'required' | 'verify'
 
 export interface MySqlConfig {
   host: string
+  /** The name the certificate must match, when `host` is a local tunnel. */
+  tlsServerName?: string
   port: number
   user: string
   password: string
@@ -198,8 +200,8 @@ export class MySqlConnection {
       const secure = tls.connect({
         socket: plain,
         ca: this.config.ca || undefined,
-        servername: net.isIP(this.config.host) ? undefined : this.config.host,
-        host: this.config.host,
+        servername: net.isIP(this.config.tlsServerName ?? this.config.host) ? undefined : (this.config.tlsServerName ?? this.config.host),
+        host: this.config.tlsServerName ?? this.config.host,
         rejectUnauthorized: mode === 'verify',
         minVersion: 'TLSv1.2',
       })

@@ -21,11 +21,13 @@ import { ServerDialog } from './ServerDialog.tsx'
 import { SqlEditor } from './SqlEditor.tsx'
 import { TerminalCard, type SshRun } from './TerminalCard.tsx'
 import { disposeTerminal } from './terminals.ts'
+import { TunnelCard, type TunnelRun } from './TunnelCard.tsx'
+import { TunnelDialog } from './TunnelDialog.tsx'
 import { useSsh } from './useSsh.ts'
 import { useApiStudio } from './useApiStudio.ts'
 
 /** Old cards are dropped so a long session does not keep every result in memory. */
-type StreamRun = Run | HttpRun | SocketRun | SshRun
+type StreamRun = Run | HttpRun | SocketRun | SshRun | TunnelRun
 type Studio = 'data' | 'api' | 'ssh'
 
 const MAX_RUNS = 30
@@ -41,6 +43,7 @@ export function App() {
     const stored = localStorage.getItem('studio')
     return stored === 'api' || stored === 'ssh' ? stored : 'data'
   })
+  const [tunnelDialog, setTunnelDialog] = useState(false)
   const [serverDialog, setServerDialog] = useState<{ server?: Server }>()
   const [envDialog, setEnvDialog] = useState<{ environment?: Environment }>()
   const [draft, setDraft] = useState({ sql: 'SELECT VERSION();', version: 0 })
@@ -73,14 +76,14 @@ export function App() {
     }
     return next
   }), [])
-  const patchRun = (id: string, change: Partial<Run> | Partial<HttpRun> | Partial<SocketRun> | Partial<SshRun>, onlyIfStatus?: string) =>
+  const patchRun = (id: string, change: Partial<Run> | Partial<HttpRun> | Partial<SocketRun> | Partial<SshRun> | Partial<TunnelRun>, onlyIfStatus?: string) =>
     setRuns((all) => all.map((r) =>
       r.id === id && (!onlyIfStatus || r.status === onlyIfStatus) ? ({ ...r, ...change } as StreamRun) : r))
   const onSocket = useCallback((events: SocketEvent[]) => setRuns((all) => applySocketEvents(all, events)), [])
   const dropRun = (id: string) => setRuns((all) => all.filter((r) => r.id !== id))
   const closeSessions = useCallback((id: string | undefined, reason: string) =>
     setRuns((all) => all.map((r) =>
-      r.kind === 'ssh' && (!id || r.id === id) && (r.status === 'open' || r.status === 'connecting')
+      (r.kind === 'ssh' || r.kind === 'tunnel') && (!id || r.id === id) && (r.status === 'open' || r.status === 'connecting')
         ? { ...r, status: 'closed', reason }
         : r)), [])
   const sshStudio = useSsh({ say, add: addRun, update: patchRun, closeSessions })
@@ -203,6 +206,7 @@ export function App() {
   const commands: Command[] = [
     { title: 'Studio: Data', run: () => setStudio('data') },
     { title: 'Studio: Servers', run: () => setStudio('ssh') },
+    { title: 'SSH: Tunnels', run: () => { setStudio('ssh'); setTunnelDialog(true) } },
     { title: 'SSH: New server', run: () => { setStudio('ssh'); setServerDialog({}) } },
     ...sshStudio.servers.map((server) => ({ title: `SSH: Open shell on ${server.name}`, run: () => { setStudio('ssh'); void sshStudio.connect(server) } })),
     { title: 'Studio: API', run: () => setStudio('api') },
@@ -290,6 +294,7 @@ export function App() {
               )
             })}
             <button className="ghost border border-dashed border-line" title="New SSH server" onClick={() => setServerDialog({})}>+ Server</button>
+            <button className="ghost" onClick={() => setTunnelDialog(true)}>⇄ Tunnels</button>
           </nav>
         )}
         {studio === 'data' && (
@@ -356,7 +361,9 @@ export function App() {
             )}
             {runs.map((r, i) => (
               <div key={r.id} className={`shrink-0 ${i === 0 ? 'mt-auto' : ''}`}>
-                {r.kind === 'ssh' ? (
+                {r.kind === 'tunnel' ? (
+                  <TunnelCard run={r} onStop={() => sshStudio.stopTunnel(r.id)} onDismiss={() => dropRun(r.id)} onRestart={() => { const tunnel = sshStudio.tunnels.find((t) => t.id === r.tunnelId); if (tunnel) { dropRun(r.id); void sshStudio.startTunnel(tunnel) } }} />
+                ) : r.kind === 'ssh' ? (
                   <TerminalCard run={r} active={studio === 'ssh' && r.id === activeShell?.id} onActivate={() => sshStudio.setActiveId(r.id)} onDisconnect={() => sshStudio.disconnect(r.id)} onForget={() => sshStudio.forgetHostKey(r.serverId)} onDismiss={() => dropRun(r.id)} onReconnect={() => { const server = sshStudio.servers.find((x) => x.id === r.serverId); if (server) { dropRun(r.id); void sshStudio.connect(server) } }} />
                 ) : r.kind === 'ws' ? (
                   <SocketCard run={r} onSend={(data) => apiStudio.sendMessage(r.id, data)} onClose={() => apiStudio.disconnect(r.id)} onReuse={(request) => { setStudio('api'); apiStudio.reuse(request) }} onDismiss={() => dropRun(r.id)} />
@@ -448,6 +455,18 @@ export function App() {
             }
             setDialog(undefined)
             void refresh()
+          }}
+        />
+      )}
+      {tunnelDialog && (
+        <TunnelDialog
+          servers={sshStudio.servers}
+          tunnels={sshStudio.tunnels}
+          onChanged={sshStudio.reload}
+          onClose={() => setTunnelDialog(false)}
+          onStart={(tunnel) => {
+            setTunnelDialog(false)
+            void sshStudio.startTunnel(tunnel)
           }}
         />
       )}

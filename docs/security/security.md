@@ -13,6 +13,7 @@
   credentials not carried across origins on redirect, secret variables kept in the OS credential store
 - SSH: host key verified before credentials are sent, changed keys refused, strict key exchange,
   authenticated encryption only; local file paths come only from native dialogs
+- Tunnels listen on loopback only; a database password is dropped if its SSH route changes
 - WebSocket: handshake verified, message size and send queue bounded, traffic to the UI batched and
   capped; messages are held in memory only
 - Confirmation dialog for `DROP`, `TRUNCATE`, `ALTER ... DROP`, and `DELETE`/`UPDATE` without `WHERE`
@@ -29,6 +30,7 @@
 | API responses | Held in memory only; anything the server returns is shown on screen. |
 | First SSH connection | The fingerprint is only as good as the check the user makes. |
 | SSH protocol code | Written in-house and not externally audited, though its cryptography is from `node:crypto`. |
+| Open tunnel | Any program or user on this computer can connect through a running tunnel or SOCKS proxy. |
 | Tampered build | No code signing, notarisation or update channel yet. |
 
 ## Not yet done

@@ -5,14 +5,17 @@ import { z } from 'zod'
 import type { DevNexApi } from '../../../packages/contracts/ipc.ts'
 import {
   ChmodInput, PathInput, RemoveInput, RenameInput, ServerInput, ShellAck, ShellData, ShellInput, ShellSize,
-  type Listing, type Server,
+  StartTunnelInput, TunnelInput,
+  type Listing, type Server, type Tunnel,
 } from '../../../packages/contracts/ssh.ts'
 import type { JsonStore } from '../../../packages/core/profile-store.ts'
 import type { Vault } from '../../../packages/core/vault.ts'
+import type { ForwardSpec } from '../../../native/protocol-engines/ssh/forward.ts'
 import type { KnownHostKey } from '../../../native/protocol-engines/ssh/transport.ts'
 
 export interface SshDeps {
   servers: JsonStore<Server[]>
+  tunnels: JsonStore<Tunnel[]>
   knownHosts: JsonStore<Record<string, KnownHostKey>>
   vault: Vault
   ssh: { call<T>(method: string, params: unknown): Promise<T> }
@@ -28,7 +31,8 @@ type SshMethods = Pick<DevNexApi,
   'listServers' | 'saveServer' | 'deleteServer' | 'forgetHostKey' | 'chooseKeyFile' |
   'openShell' | 'sendShell' | 'resizeShell' | 'ackShell' | 'closeShell' |
   'listDirectory' | 'makeDirectory' | 'removeRemote' | 'renameRemote' | 'chmodRemote' |
-  'downloadFile' | 'uploadFiles' | 'cancelTransfer'>
+  'downloadFile' | 'uploadFiles' | 'cancelTransfer' |
+  'listTunnels' | 'saveTunnel' | 'deleteTunnel' | 'startTunnel' | 'stopTunnel'>
 
 const Id = z.uuid()
 const secretKey = (id: string) => `ssh:${id}`
@@ -37,14 +41,81 @@ const address = (s: { host: string; port: number }) => `${s.host.toLowerCase()}:
 export const safeName = (path: string) =>
   (path.split('/').pop() ?? '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/^\.+$/, '_') || 'download'
 
-export function createSshServices({ servers, knownHosts, vault, ssh, dialogs }: SshDeps): SshMethods {
+export function createSshServices({ servers, tunnels, knownHosts, vault, ssh, dialogs }: SshDeps) {
   const server = (id: string): Server => {
     const found = servers.get().find((s) => s.id === id)
     if (!found) throw new Error('Unknown server')
     return found
   }
 
-  return {
+  /** Asks the host to connect, taking the user through trusting a new server first. */
+  async function reach<T>(serverId: string, method: 'open' | 'forward', params: object): Promise<T> {
+    const s = server(serverId)
+    const secret = s.hasSecret ? (vault.get(secretKey(s.id)) ?? undefined) : undefined
+    if (s.auth === 'password' && secret === undefined) throw new Error('Save a password for this server first')
+    const connect = () =>
+      ssh.call<{ hostKey?: KnownHostKey; code?: string }>(method, {
+        ...params,
+        options: {
+          host: s.host, port: s.port, username: s.username, knownHostKey: knownHosts.get()[address(s)],
+          ...(s.auth === 'key' ? { keyPath: s.keyPath, passphrase: secret } : { password: secret }),
+        },
+      })
+    let result = await connect()
+    if (result.code === 'UNKNOWN_HOST_KEY' && result.hostKey) {
+      const trusted = await dialogs.confirm(
+        `Trust ${s.host}?`,
+        `This is the first connection. The server's ${result.hostKey.algorithm} key fingerprint is:\n\n${result.hostKey.fingerprint}\n\nCheck it with the server's owner before trusting it.`,
+        'Trust and connect',
+      )
+      if (!trusted) throw new Error('The server was not trusted')
+      knownHosts.set({ ...knownHosts.get(), [address(s)]: result.hostKey })
+      result = await connect()
+    }
+    if (result.code === 'HOST_KEY_MISMATCH') {
+      throw new Error(
+        `The host key of ${s.host} changed to ${result.hostKey!.fingerprint}. Someone may be intercepting the connection. If the server was rebuilt, use Forget host key and connect again.`,
+      )
+    }
+    if (result.code) throw new Error('The host key could not be verified')
+    return result as T
+  }
+
+  const forwarder = {
+    open: (serverId: string, forwardId: string, spec: ForwardSpec) =>
+      reach<{ port: number }>(serverId, 'forward', { forwardId, spec }),
+    async close(forwardId: string) {
+      await ssh.call('closeForward', { forwardId })
+    },
+  }
+
+  const methods: SshMethods = {
+    async listTunnels() {
+      return tunnels.get()
+    },
+    async saveTunnel(input) {
+      const { id: given, ...fields } = TunnelInput.parse(input)
+      server(fields.serverId)
+      if (given && !tunnels.get().some((t) => t.id === given)) throw new Error('Unknown tunnel')
+      const saved = { ...fields, id: given ?? randomUUID() } as Tunnel
+      tunnels.set([...tunnels.get().filter((t) => t.id !== saved.id), saved])
+      return saved
+    },
+    async deleteTunnel(raw) {
+      const id = Id.parse(raw)
+      tunnels.set(tunnels.get().filter((t) => t.id !== id))
+    },
+    async startTunnel(input) {
+      const { runId, tunnelId } = StartTunnelInput.parse(input)
+      const tunnel = tunnels.get().find((t) => t.id === tunnelId)
+      if (!tunnel) throw new Error('Unknown tunnel')
+      const { id: _, name: __, serverId, ...spec } = tunnel
+      const { port } = await forwarder.open(serverId, runId, spec)
+      return { port }
+    },
+    async stopTunnel(raw) {
+      await forwarder.close(Id.parse(raw))
+    },
     async listServers() {
       return servers.get()
     },
@@ -68,6 +139,7 @@ export function createSshServices({ servers, knownHosts, vault, ssh, dialogs }: 
       const { id } = server(Id.parse(raw))
       vault.delete(secretKey(id))
       servers.set(servers.get().filter((s) => s.id !== id))
+      tunnels.set(tunnels.get().filter((t) => t.serverId !== id))
     },
     async forgetHostKey(raw) {
       const { [address(server(Id.parse(raw)))]: _removed, ...rest } = knownHosts.get()
@@ -77,34 +149,7 @@ export function createSshServices({ servers, knownHosts, vault, ssh, dialogs }: 
 
     async openShell(input) {
       const { sessionId, serverId, cols, rows } = ShellInput.parse(input)
-      const s = server(serverId)
-      const secret = s.hasSecret ? (vault.get(secretKey(s.id)) ?? undefined) : undefined
-      if (s.auth === 'password' && secret === undefined) throw new Error('Save a password for this server first')
-      const connect = () =>
-        ssh.call<{ hostKey?: KnownHostKey; code?: string }>('open', {
-          sessionId, cols, rows,
-          options: {
-            host: s.host, port: s.port, username: s.username, knownHostKey: knownHosts.get()[address(s)],
-            ...(s.auth === 'key' ? { keyPath: s.keyPath, passphrase: secret } : { password: secret }),
-          },
-        })
-      let result = await connect()
-      if (result.code === 'UNKNOWN_HOST_KEY' && result.hostKey) {
-        const trusted = await dialogs.confirm(
-          `Trust ${s.host}?`,
-          `This is the first connection. The server's ${result.hostKey.algorithm} key fingerprint is:\n\n${result.hostKey.fingerprint}\n\nCheck it with the server's owner before trusting it.`,
-          'Trust and connect',
-        )
-        if (!trusted) throw new Error('The server was not trusted')
-        knownHosts.set({ ...knownHosts.get(), [address(s)]: result.hostKey })
-        result = await connect()
-      }
-      if (result.code === 'HOST_KEY_MISMATCH') {
-        throw new Error(
-          `The host key of ${s.host} changed to ${result.hostKey!.fingerprint}. Someone may be intercepting the connection. If the server was rebuilt, use Forget host key and connect again.`,
-        )
-      }
-      if (result.code) throw new Error('The host key could not be verified')
+      await reach(serverId, 'open', { sessionId, cols, rows })
     },
     async sendShell(input) {
       await ssh.call('send', ShellData.parse(input))
@@ -156,4 +201,5 @@ export function createSshServices({ servers, knownHosts, vault, ssh, dialogs }: 
       await ssh.call('cancel', { transferId: Id.parse(id) })
     },
   }
+  return { ...methods, forwarder }
 }

@@ -1,4 +1,4 @@
-# Servers (SSH and SFTP)
+# Servers (SSH, SFTP and tunnels)
 
 Switch with **Data | API | Servers** in the header.
 
@@ -11,9 +11,30 @@ Switch with **Data | API | Servers** in the header.
 - **Files:** the Atlas shows the active session's files: browse, upload, download, new folder, rename,
   permissions, delete. Folders cannot yet be transferred or deleted with contents.
 
+## Tunnels
+
+**⇄ Tunnels** in the header holds saved tunnels; each running one is a card with its traffic.
+
+| Type | Does |
+| --- | --- |
+| Local | A port on this computer reaches a host and port as the SSH server sees them |
+| Remote | A port on the server reaches a host and port as this computer sees them |
+| Dynamic | A SOCKS5 proxy on this computer whose connections leave from the server |
+
+Each tunnel has its own SSH connection, so closing a shell does not stop it. Listeners are bound to
+loopback. While a tunnel runs, other programs and users on this computer can use it.
+
+A tunnel that drops is shown as closed; it is not restarted automatically.
+
+## Databases through SSH
+
+In a database connection choose **Connect through SSH**. Host and port are then as the SSH server sees
+them. DevNex opens a private tunnel when you connect and closes it when you disconnect. Certificate
+checks still use the database's own host name.
+
 The engine is described in [its README](../../native/protocol-engines/ssh/README.md).
 
 ## Still to do
 
-Tunnels (local, remote, dynamic, and for database connections), SCP, FTP and FTPS, session logs,
+Automatic reconnection of tunnels, SCP, FTP and FTPS, session logs,
 folder transfers, an in-app text editor for remote files.

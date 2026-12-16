@@ -18,7 +18,7 @@ MSYS_NO_PATHCONV=1 docker run -d --rm --name devnex-ssh -p "127.0.0.1:$port:22" 
     ssh-keygen -A &&
     adduser -D -s /bin/sh tester && echo tester:local-test-only | chpasswd &&
     mkdir -p /home/tester/.ssh && sleep 1 &&
-    exec /usr/sbin/sshd -D -e -o PasswordAuthentication=yes -o KbdInteractiveAuthentication=yes -o RekeyLimit=1M -o PerSourcePenalties=no
+    exec /usr/sbin/sshd -D -e -o PasswordAuthentication=yes -o KbdInteractiveAuthentication=yes -o RekeyLimit=1M -o PerSourcePenalties=no -o AllowTcpForwarding=yes
   '
 tries=0
 until MSYS_NO_PATHCONV=1 docker exec devnex-ssh sh -c 'pidof sshd >/dev/null'; do

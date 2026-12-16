@@ -1,9 +1,12 @@
 // Drives the Servers studio in the real UI against the server from scripts/ssh-test-server.sh.
 // Usage: [DEVNEX_SHOTS=dir] node scripts/e2e-ssh.mjs
+// With DEVNEX_TUNNEL_DB=<host> and DEVNEX_PASSWORD, also connects through the tunnel to a MySQL
+// server that only the SSH server needs to be able to reach.
 import { execFileSync, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -19,6 +22,7 @@ const fingerprint = execFileSync('docker', ['exec', 'devnex-ssh', 'ssh-keygen', 
 writeFileSync(join(userData, 'known-hosts.json'), JSON.stringify({ '127.0.0.1:2222': { algorithm: 'ssh-ed25519', fingerprint } }))
 
 const env = { ...process.env, DEVNEX_TEST_FILES: files }
+delete env.DEVNEX_PASSWORD
 delete env.ELECTRON_RUN_AS_NODE
 const app = spawn(createRequire(import.meta.url)('electron'), ['.', '--remote-debugging-port=9336', `--user-data-dir=${userData}`], { env })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -141,6 +145,61 @@ try {
   await type('exit')
   await until('session closes on exit', `document.querySelector('article [data-status]').textContent === 'Closed'`)
 
+  await click('[aria-label="SSH servers"] button', 'Tunnels')
+  await click('[role=dialog] button', '+ Tunnel')
+  await set('[aria-label="Tunnel name"]', 'To sshd')
+  await set('[aria-label="Target port"]', '22')
+  await click('[role=dialog] button[type=submit]')
+  await until('tunnel saved', `!!document.querySelector('[data-tunnel="To sshd"]')`)
+  await click('[data-tunnel="To sshd"] button', 'Start')
+  const route = `[...document.querySelectorAll('[data-route]')].at(-1)`
+  await until('tunnel is forwarding', `document.querySelector('[data-traffic]') !== null`)
+  const port = Number(await evaluate(`${route}.dataset.port`))
+  const banner = await new Promise((resolve, reject) => {
+    const probe = net.connect(port, '127.0.0.1')
+    probe.once('data', (d) => (probe.destroy(), resolve(d.toString())))
+    probe.once('error', reject)
+  })
+  if (!banner.startsWith('SSH-2.0-OpenSSH')) throw new Error('Unexpected data through the tunnel: ' + banner)
+  console.log('ok  data flows through the tunnel')
+  await until('traffic is counted', `!document.querySelector('[data-traffic]').textContent.includes('↓ 0 B')`)
+  await screenshot('tunnel')
+  await click('article button', 'Stop')
+  await until('tunnel stops', `[...document.querySelectorAll('article [data-status]')].at(-1).textContent === 'Closed'`)
+  await new Promise((resolve, reject) => {
+    const probe = net.connect(port, '127.0.0.1', () => reject(new Error('The port is still open')))
+    probe.once('error', resolve)
+  })
+  console.log('ok  local port is closed again')
+
+  if (process.env.DEVNEX_TUNNEL_DB) {
+    await click('[data-studio=data]')
+    await click('[title="New connection"]')
+    const field = (label, value) =>
+      evaluate(`(() => {
+        const input = [...document.querySelectorAll('[role=dialog] label')]
+          .find((l) => l.firstElementChild?.textContent === ${JSON.stringify(label)}).querySelector('input')
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)})
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })()`)
+    await field('Name', 'Behind SSH')
+    await field('Host', process.env.DEVNEX_TUNNEL_DB)
+    await field('Password', process.env.DEVNEX_PASSWORD)
+    await evaluate(`(() => {
+      const select = document.querySelector('[aria-label="Connect through SSH"]')
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, select.options[1].value)
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })()`)
+    await click('[role=dialog] button', 'Test')
+    await until('database test goes through SSH', `document.querySelector('[role=status]')?.textContent.startsWith('Connected to')`)
+    await click('[role=dialog] button', 'Save')
+    await until('connection saved', `!!document.querySelector('button[data-connection]') && !document.querySelector('[role=dialog]')`)
+    await click('button[data-connection]', 'Behind SSH')
+    await until('explorer lists databases', `document.querySelector('[aria-label="Database explorer"]')?.textContent.includes('information_schema')`)
+    await click('[aria-label=Composer] button', 'Run')
+    await until('query returns a grid through the tunnel', `!!document.querySelector('[role=cell]')`)
+  }
+
   const stored = readdirSync(userData).filter((f) => f.endsWith('.json'))
     .map((f) => readFileSync(join(userData, f), 'utf8')).join()
   if (stored.includes(PASSWORD)) throw new Error('The password was written to disk')
@@ -152,6 +211,7 @@ try {
 } finally {
   // Passwords live in the OS store, not the temporary directory: always remove them.
   if (socket?.readyState === WebSocket.OPEN) {
+    await evaluate('window.devnex.listProfiles().then((all) => Promise.all(all.map((p) => window.devnex.deleteProfile(p.id))))').catch(() => {})
     await evaluate('window.devnex.listServers().then((all) => Promise.all(all.map((s) => window.devnex.deleteServer(s.id))))').catch(() => {})
   }
   socket?.close()

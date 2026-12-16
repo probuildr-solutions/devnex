@@ -1,10 +1,12 @@
 // Against a real OpenSSH server: see scripts/ssh-test-server.sh.
 import { randomBytes } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Channel, HostKeyError, SshClient, type KnownHostKey, type SshOptions } from '../../native/protocol-engines/ssh/client.ts'
+import { startForward } from '../../native/protocol-engines/ssh/forward.ts'
 import { loadIdentity } from '../../native/protocol-engines/ssh/keys.ts'
 import { Sftp } from '../../native/protocol-engines/ssh/sftp.ts'
 
@@ -101,6 +103,75 @@ describe.runIf(env.DEVNEX_SSH_HOST)('OpenSSH', () => {
     expect((await output(await client.exec('head -c 3000000 /dev/zero'))).length).toBe(3_000_000)
     expect(client.exchanges).toBeGreaterThan(3)
     client.close()
+  })
+
+  describe('forwarding', () => {
+    // The server's own SSH port is a target that is always there and speaks first.
+    const banner = (port: number, send?: Buffer) =>
+      new Promise<string>((resolve, reject) => {
+        const socket = net.connect(port, '127.0.0.1', () => send && socket.write(send))
+        let text = ''
+        socket.on('data', (d) => {
+          text += d.toString('latin1')
+          if (text.includes('OpenSSH')) socket.destroy()
+        })
+        socket.on('close', () => resolve(text))
+        socket.on('error', reject)
+      })
+    const listen = async (server: net.Server) => {
+      await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+      return (server.address() as net.AddressInfo).port
+    }
+
+    it('forwards a local port to a target reached from the server', async () => {
+      const client = await connect()
+      const forward = await startForward(client, { kind: 'local', listenPort: 0, targetHost: '127.0.0.1', targetPort: 22 })
+      expect(await banner(forward.port)).toContain('OpenSSH')
+      expect((await Promise.all(Array.from({ length: 8 }, () => banner(forward.port)))).every((t) => t.includes('OpenSSH'))).toBe(true)
+      expect(forward.stats.received).toBeGreaterThan(0)
+      forward.close()
+      await expect(banner(forward.port)).rejects.toMatchObject({ code: 'ECONNREFUSED' })
+      client.close()
+    })
+
+    it('closes the connection when the target cannot be reached', async () => {
+      const client = await connect()
+      const forward = await startForward(client, { kind: 'local', listenPort: 0, targetHost: '127.0.0.1', targetPort: 1 })
+      expect(await banner(forward.port)).toBe('')
+      forward.close()
+      client.close()
+    })
+
+    it('proxies with SOCKS5', async () => {
+      const client = await connect()
+      const forward = await startForward(client, { kind: 'dynamic', listenPort: 0 })
+      const host = Buffer.from('localhost')
+      const request = Buffer.from([5, 1, 0, 5, 1, 0, 3, host.length, ...host, 0, 22])
+      const reply = await banner(forward.port, request)
+      expect(reply.startsWith('\x05\x00\x05\x00')).toBe(true)
+      expect(reply).toContain('OpenSSH')
+      expect(await banner(forward.port, Buffer.from([4, 1, 0]))).toBe('\x05\xff')
+      forward.close()
+      client.close()
+    })
+
+    it('carries a large stream from the server back to this computer', async () => {
+      const client = await connect()
+      let received = 0
+      const sink = net.createServer((s) => {
+        s.on('data', (d) => (received += d.length))
+        s.end('hello from here')
+      })
+      const forward = await startForward(client, {
+        kind: 'remote', listenPort: 0, targetHost: '127.0.0.1', targetPort: await listen(sink),
+      })
+      const run = await client.exec(`head -c 6000000 /dev/zero | nc 127.0.0.1 ${forward.port}`)
+      expect(await output(run)).toBe('hello from here')
+      await expect.poll(() => received).toBe(6_000_000)
+      forward.close()
+      sink.close()
+      client.close()
+    })
   })
 
   describe('SFTP', () => {

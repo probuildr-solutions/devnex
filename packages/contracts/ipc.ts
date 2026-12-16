@@ -4,7 +4,7 @@ import type {
   Environment, EnvironmentInput, HttpHistoryEntry, HttpResponseData, SavedRequest, SavedRequestInput, SendInput, SocketOpenInput, SocketSendInput,
 } from './http.ts'
 import type {
-  ChmodInput, Listing, PathInput, RemoveInput, RenameInput, Server, ServerInput, ShellAck, ShellData, ShellInput, ShellSize,
+  ChmodInput, Listing, PathInput, RemoveInput, RenameInput, Server, ServerInput, StartTunnelInput, Tunnel, TunnelInput, ShellAck, ShellData, ShellInput, ShellSize,
 } from './ssh.ts'
 import type { ColumnInfo, ConnectionStatus, QueryResult, TableInfo } from './driver.ts'
 
@@ -24,6 +24,8 @@ export const ProfileInput = z.strictObject({
   database: z.string().max(64).default(''),
   tls: z.enum(['disabled', 'preferred', 'required', 'verify']).default('preferred'),
   allowPublicKeyRetrieval: z.boolean().default(false),
+  /** An SSH server to connect through. Host and port are then as that server sees them. */
+  tunnel: z.uuid().optional(),
   /** Omitted keeps the stored password; an empty string clears it. */
   password: z.string().max(1024).optional(),
 })
@@ -99,6 +101,11 @@ export interface DevNexApi {
   downloadFile(input: PathInput): Promise<void>
   uploadFiles(input: PathInput): Promise<void>
   cancelTransfer(id: string): Promise<void>
+  listTunnels(): Promise<Tunnel[]>
+  saveTunnel(input: TunnelInput): Promise<Tunnel>
+  deleteTunnel(id: string): Promise<void>
+  startTunnel(input: StartTunnelInput): Promise<{ port: number }>
+  stopTunnel(runId: string): Promise<void>
 }
 
 /** Main to renderer: batches of socket events. */
@@ -115,6 +122,7 @@ export const CHANNELS: (keyof DevNexApi)[] = [
   'openShell', 'sendShell', 'resizeShell', 'ackShell', 'closeShell',
   'listDirectory', 'makeDirectory', 'removeRemote', 'renameRemote', 'chmodRemote',
   'downloadFile', 'uploadFiles', 'cancelTransfer',
+  'listTunnels', 'saveTunnel', 'deleteTunnel', 'startTunnel', 'stopTunnel',
 ]
 
 export type Reply<T> = { ok: true; value: T } | { ok: false; error: { message: string; code: string } }

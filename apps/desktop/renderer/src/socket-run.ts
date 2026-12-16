@@ -21,7 +21,7 @@ export interface SocketRun {
 }
 
 export const isLive = (run: { kind: string; status: string }) =>
-  (run.kind === 'ws' || run.kind === 'ssh') && (run.status === 'connecting' || run.status === 'open')
+  (run.kind === 'ws' || run.kind === 'ssh' || run.kind === 'tunnel') && (run.status === 'connecting' || run.status === 'open')
 
 export function applySocketEvents<T extends { kind: string; id: string; status: string }>(
   runs: T[],

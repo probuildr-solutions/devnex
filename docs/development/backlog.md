@@ -27,17 +27,17 @@
 | --- | --- |
 | In-house SSH and SFTP engine | Done, see engine limits |
 | Terminal, remote files, transfers, host key trust | Done, first version |
-| Tunnelling | Not started |
+| Local, remote and dynamic tunnels | Done |
+| Database connections through SSH | Done |
 
 ## Remaining MVP (plan section 11.1), in suggested order
 
 1. Verify password saving on macOS and Linux, and run the UI test in CI
 2. API Studio: the rest of [the list](../api-studio/overview.md) (import/export, assertions, more auth)
-3. SSH tunnelling, including for database connections
-4. SQL, JSON and CSV import/export with streaming
-5. AI provider setup, SQL assistance, API debugging (metadata only by default)
-6. Prepared statements, editable results, schema-aware completion
-7. Application shell: settings, notifications, resizable Atlas
-8. Signing, installers, icon and updates
+3. SQL, JSON and CSV import/export with streaming
+4. AI provider setup, SQL assistance, API debugging (metadata only by default)
+5. Prepared statements, editable results, schema-aware completion
+6. Application shell: settings, notifications, resizable Atlas
+7. Signing, installers, icon and updates
 
 Everything in plan phases 8, 9 and 11 comes after the MVP.

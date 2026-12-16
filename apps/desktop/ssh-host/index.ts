@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { HostKeyError, SshClient, type Channel, type SshOptions } from '../../../native/protocol-engines/ssh/client.ts'
+import { startForward, type Forward, type ForwardSpec } from '../../../native/protocol-engines/ssh/forward.ts'
 import { loadIdentity } from '../../../native/protocol-engines/ssh/keys.ts'
 import { Sftp } from '../../../native/protocol-engines/ssh/sftp.ts'
 import type { SshEvent, Transfer } from '../../../packages/contracts/ssh.ts'
@@ -29,6 +30,21 @@ function session(id: string): Session {
   return found
 }
 
+/** Each tunnel has its own connection, so closing shells never drops it. */
+const forwards = new Map<string, { client: SshClient; forward: Forward; timer: NodeJS.Timeout }>()
+const MAX_FORWARDS = 32
+
+function closeForward(forwardId: string, reason: string): void {
+  connecting.get(forwardId)?.abort()
+  const found = forwards.get(forwardId)
+  if (!found) return
+  forwards.delete(forwardId)
+  clearInterval(found.timer)
+  found.forward.close()
+  found.client.close()
+  post([{ type: 'tunnel-closed', forwardId, reason }])
+}
+
 /** SFTP runs on its own channel of the same connection, opened on first use. */
 function sftp(id: string): Promise<Sftp> {
   const s = session(id)
@@ -46,18 +62,22 @@ function flush(sessionId: string, s: Session): void {
 
 type ConnectOptions = Omit<SshOptions, 'identity'> & { keyPath?: string; passphrase?: string }
 
-async function open(sessionId: string, { keyPath, passphrase, ...options }: ConnectOptions, cols: number, rows: number) {
+async function signIn({ keyPath, passphrase, ...options }: ConnectOptions, signal: AbortSignal) {
+  let identity
+  if (keyPath) {
+    const file = await readFile(keyPath)
+    if (file.length > MAX_KEY_FILE) throw new Error('That file is too large to be a private key')
+    identity = loadIdentity(file, passphrase)
+  }
+  return SshClient.connect({ ...options, identity }, signal)
+}
+
+async function open(sessionId: string, options: ConnectOptions, cols: number, rows: number) {
   if (sessions.size + connecting.size >= MAX_SESSIONS) throw new Error('Too many open sessions; close one first')
   const controller = new AbortController()
   connecting.set(sessionId, controller)
   try {
-    let identity
-    if (keyPath) {
-      const file = await readFile(keyPath)
-      if (file.length > MAX_KEY_FILE) throw new Error('That file is too large to be a private key')
-      identity = loadIdentity(file, passphrase)
-    }
-    const client = await SshClient.connect({ ...options, identity }, controller.signal)
+    const client = await signIn(options, controller.signal)
     try {
       const shell = await client.shell(cols, rows)
       const s: Session = { client, shell, output: [] }
@@ -124,6 +144,35 @@ const methods: Record<string, (p: any) => Promise<unknown>> = {
       if (error instanceof HostKeyError) return { hostKey: error.hostKey, code: error.code }
       throw error
     }
+  },
+  async forward({ forwardId, options, spec }: { forwardId: string; options: ConnectOptions; spec: ForwardSpec }) {
+    if (forwards.size >= MAX_FORWARDS) throw new Error('Too many open tunnels; stop one first')
+    const controller = new AbortController()
+    connecting.set(forwardId, controller)
+    let client: SshClient | undefined
+    try {
+      client = await signIn(options, controller.signal)
+      const forward = await startForward(client, spec)
+      let last = ''
+      const timer = setInterval(() => {
+        const now = JSON.stringify(forward.stats)
+        if (now === last) return
+        last = now
+        post([{ type: 'tunnel', forwardId, ...forward.stats }])
+      }, 500)
+      forwards.set(forwardId, { client, forward, timer })
+      client.onClose = (error) => closeForward(forwardId, error.message)
+      return { port: forward.port }
+    } catch (error) {
+      client?.close()
+      if (error instanceof HostKeyError) return { hostKey: error.hostKey, code: error.code }
+      throw error
+    } finally {
+      connecting.delete(forwardId)
+    }
+  },
+  async closeForward({ forwardId }) {
+    closeForward(forwardId, 'Stopped')
   },
   async send({ sessionId, data }) {
     await session(sessionId).shell.write(Buffer.from(data, 'utf8'))
