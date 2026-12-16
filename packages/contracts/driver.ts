@@ -1,0 +1,63 @@
+// Shared contract for relational database drivers (plan section 10.1).
+export type Cell = string | number | Uint8Array | null
+
+export interface TableInfo {
+  name: string
+  type: 'table' | 'view'
+}
+
+export interface ColumnInfo {
+  name: string
+  type: string
+  nullable: boolean
+  key: string
+}
+
+export interface QueryRequest {
+  sql: string
+  executionId?: string
+  database?: string
+  /** Rows kept per result set; the rest are read and discarded. */
+  maxRows?: number
+}
+
+export interface ResultSet {
+  columns: { name: string; type: string }[]
+  rows: Cell[][]
+  truncated: boolean
+  affectedRows: string
+  insertId: string
+  warnings: number
+}
+
+export interface QueryResult {
+  executionId: string
+  resultSets: ResultSet[]
+  durationMs: number
+}
+
+export interface ConnectionStatus {
+  ok: true
+  serverVersion: string
+  secure: boolean
+  latencyMs: number
+}
+
+export interface DatabaseDriver<Config = any> {
+  readonly id: string
+  readonly name: string
+  readonly version: string
+  connect(config: Config): Promise<void>
+  disconnect(): Promise<void>
+  testConnection(): Promise<ConnectionStatus>
+  getDatabases(): Promise<string[]>
+  getSchemas(database: string): Promise<string[]>
+  getTables(database: string, schema?: string): Promise<TableInfo[]>
+  getColumns(database: string, table: string): Promise<ColumnInfo[]>
+  executeQuery(request: QueryRequest): Promise<QueryResult>
+  cancelQuery(executionId: string): Promise<void>
+  beginTransaction(): Promise<void>
+  commitTransaction(): Promise<void>
+  rollbackTransaction(): Promise<void>
+  dispose(): Promise<void>
+}

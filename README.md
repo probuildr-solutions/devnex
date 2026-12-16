@@ -1,0 +1,46 @@
+# DevNex
+
+A desktop IDE for developers. This repository currently holds the **first technical milestone**
+of the product plan: the desktop shell, one in-house C++ addon and one in-house database driver (MySQL).
+
+## Requirements
+
+- Node.js 22.18 or newer
+- A C++17 toolchain and CMake
+  - Windows: Visual Studio with "Desktop development with C++" (its bundled CMake is found automatically)
+  - macOS: Xcode command line tools and CMake
+  - Linux: g++, make and CMake
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm ci` | Install dependencies |
+| `npm run dev` | Build everything and start the app |
+| `npm test` | Unit tests (needs `npm run build:native` first) |
+| `npm run typecheck` | Strict TypeScript check |
+| `npm run smoke` | Start Electron and check renderer, IPC, database host and addon |
+| `npm run package` | Unpacked application in `release/` |
+
+See [testing](docs/development/testing.md) for tests against a real MySQL server.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `apps/desktop/main` | Electron main process and application services |
+| `apps/desktop/preload` | The only bridge exposed to the UI |
+| `apps/desktop/renderer` | React and Tailwind workspace |
+| `apps/desktop/db-host` | Utility process that runs database drivers |
+| `native/src` | C++ addon: MySQL packet codec, Windows Credential Manager |
+| `native/database-drivers/mysql` | MySQL driver |
+| `packages/contracts` | Typed contracts and input schemas |
+| `packages/core` | Local storage and credential vault |
+
+## Documentation
+
+- [Architecture and decisions](docs/architecture/overview.md)
+- [Design language](docs/design/current.md)
+- [MySQL driver](docs/database-drivers/mysql.md)
+- [Security](docs/security/security.md)
+- [Backlog and status](docs/development/backlog.md)

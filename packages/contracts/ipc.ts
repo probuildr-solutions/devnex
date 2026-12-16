@@ -1,0 +1,67 @@
+// Contract between renderer, main process and database host. All renderer input is validated with these.
+import { z } from 'zod'
+import type { ColumnInfo, ConnectionStatus, QueryResult, TableInfo } from './driver.ts'
+
+const name = z.string().min(1).max(128)
+export const Id = z.uuid()
+
+export const ProfileInput = z.strictObject({
+  id: Id.optional(),
+  name,
+  host: z.string().min(1).max(253),
+  port: z.number().int().min(1).max(65535),
+  user: name,
+  database: z.string().max(64).default(''),
+  tls: z.enum(['disabled', 'preferred', 'required', 'verify']).default('preferred'),
+  allowPublicKeyRetrieval: z.boolean().default(false),
+  /** Omitted keeps the stored password; an empty string clears it. */
+  password: z.string().max(1024).optional(),
+})
+export type ProfileInput = z.input<typeof ProfileInput>
+export type Profile = Omit<z.output<typeof ProfileInput>, 'password' | 'id'> & { id: string }
+
+export const QueryInput = z.strictObject({
+  connectionId: Id,
+  executionId: Id,
+  sql: z.string().min(1).max(4_000_000),
+  database: z.string().max(64).optional(),
+  maxRows: z.number().int().min(1).max(10_000).default(1000),
+})
+export type QueryInput = z.input<typeof QueryInput>
+
+export const DatabaseRef = z.strictObject({ connectionId: Id, database: name })
+export const TableRef = z.strictObject({ connectionId: Id, database: name, table: name })
+export const CancelRef = z.strictObject({ connectionId: Id, executionId: Id })
+export const TxInput = z.strictObject({ connectionId: Id, action: z.enum(['begin', 'commit', 'rollback']) })
+
+export interface HistoryEntry {
+  at: string
+  connectionId: string
+  sql: string
+  durationMs: number
+  error?: string
+}
+
+export interface DevNexApi {
+  listProfiles(): Promise<Profile[]>
+  saveProfile(input: ProfileInput): Promise<Profile>
+  deleteProfile(id: string): Promise<void>
+  testProfile(input: ProfileInput): Promise<ConnectionStatus>
+  connect(id: string): Promise<ConnectionStatus>
+  disconnect(id: string): Promise<void>
+  databases(connectionId: string): Promise<string[]>
+  tables(ref: z.input<typeof DatabaseRef>): Promise<TableInfo[]>
+  columns(ref: z.input<typeof TableRef>): Promise<ColumnInfo[]>
+  /** Resolves to null when the user declines a destructive statement. */
+  query(input: QueryInput): Promise<QueryResult | null>
+  cancel(ref: z.input<typeof CancelRef>): Promise<void>
+  transaction(input: z.input<typeof TxInput>): Promise<void>
+  history(): Promise<HistoryEntry[]>
+}
+
+export const CHANNELS: (keyof DevNexApi)[] = [
+  'listProfiles', 'saveProfile', 'deleteProfile', 'testProfile', 'connect', 'disconnect',
+  'databases', 'tables', 'columns', 'query', 'cancel', 'transaction', 'history',
+]
+
+export type Reply<T> = { ok: true; value: T } | { ok: false; error: { message: string; code: string } }

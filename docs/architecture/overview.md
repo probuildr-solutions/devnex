@@ -1,0 +1,38 @@
+# Architecture
+
+```
+Renderer (React, sandboxed)
+   |  preload: fixed list of calls
+Main process: validation, profiles, vault, confirmations
+   |  message passing
+Database host (utility process): MySqlDriver sessions
+   |  node:net / node:tls            \ Node-API
+MySQL server                          C++ addon (framing, row decoding)
+```
+
+## Decisions
+
+**ADR-1: Sockets and authentication in TypeScript, parsing in C++.**
+Packet framing and row decoding are the hot, binary-parsing paths, so they are native. Socket I/O
+stays on Node's event loop, which gives TLS through OpenSSL, backpressure and cancellation without
+writing that code in C++. Cryptography comes only from `node:crypto` and `node:tls`.
+
+**ADR-2: Drivers run in an Electron utility process.**
+A crash in a driver or the addon ends that process only; the next call starts a new one.
+
+**ADR-3: Credentials.**
+Windows uses Credential Manager through the addon. macOS and Linux use Electron `safeStorage`,
+which keeps the encryption key in Keychain or Secret Service. This differs slightly from the plan
+(the secret itself is an encrypted file, not a keychain item). DevNex refuses to save a password
+when Linux has no Secret Service.
+
+**ADR-4: Local metadata is JSON with atomic replace.**
+Enough for profiles and 200 history entries. Re-evaluate (SQLite) when collections arrive; an
+in-house SQLite driver is on the plan and could serve both.
+
+**ADR-5: Node-API via `node-addon-api`, built with CMake (`cmake-js`).**
+The binary is ABI-stable, so the same build loads in Node (tests) and Electron.
+
+**ADR-6: Third-party code.**
+No database driver or protocol client packages. Libraries in use: React, Tailwind, CodeMirror, Zod,
+and `node-addon-api`. New runtime dependencies need licence and security review.

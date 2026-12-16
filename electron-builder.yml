@@ -1,0 +1,17 @@
+appId: com.devnex.ide
+productName: DevNex
+directories:
+  output: release
+files:
+  - dist/**
+  - package.json
+asarUnpack:
+  - dist/native/**
+npmRebuild: false
+win:
+  target: nsis
+mac:
+  target: dmg
+linux:
+  target: [deb, rpm, AppImage, tar.gz]
+  category: Development

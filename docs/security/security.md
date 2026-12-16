@@ -1,0 +1,31 @@
+# Security
+
+## In place
+
+- Sandboxed renderer, context isolation, no Node integration, strict CSP
+- Navigation, new windows and web permissions denied
+- IPC accepts calls only from the app's own page; inputs are validated with strict schemas
+- Passwords are kept out of profile files, history and renderer reads
+- A saved password is dropped if a profile's host, port, user or TLS settings change
+- Server data is bounds-checked in the native parser; `LOCAL INFILE` requests are refused
+- RSA key retrieval over plaintext is opt-in
+- Confirmation dialog for `DROP`, `TRUNCATE`, `ALTER ... DROP`, and `DELETE`/`UPDATE` without `WHERE`
+  (a safety net, not an access control)
+
+## Threats still open
+
+| Threat | Note |
+| --- | --- |
+| Active network attacker | `preferred` and `required` TLS do not check certificates. Use `verify`. |
+| Local malware as the same user | Can read the OS credential store. |
+| Query history | SQL text is stored unencrypted, apart from statements mentioning passwords. |
+| Tampered build | No code signing, notarisation or update channel yet. |
+
+## Not yet done
+
+Penetration test, DAST, coverage-guided fuzzing, sanitizer builds of the addon, SBOM.
+
+## Known dependency finding
+
+`npm audit` (16 December 2026) reports high severity advisories for `tar` 7, used by `electron-builder` at
+packaging time. It is not part of the shipped app. Upgrade `electron-builder` when it moves to tar 8.

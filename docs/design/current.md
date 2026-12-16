@@ -1,0 +1,21 @@
+# Design language: "Current"
+
+DevNex does not copy an IDE layout: there is no activity bar, file tree, tab strip or bottom panel.
+
+| Idea | What it does |
+| --- | --- |
+| **Stream** | Every run is a card holding its statement and results, so earlier answers stay on screen. |
+| **Composer** | One floating editor at the bottom. Reuse any card or history entry to load it back. |
+| **Server hue** | The window takes the colour of the connected server, and each card keeps the colour it ran on. |
+| **Atlas** | Databases as chips, tables as cards that unfold into columns, with a filter. |
+| **Transaction glow** | An open transaction turns the composer amber until you commit or roll back. |
+
+Shortcuts: `Ctrl+Enter` run, `Ctrl+K` command palette, `Ctrl+B` Atlas.
+
+Tokens are CSS variables in `apps/desktop/renderer/src/styles.css`. Later modules (API Studio, SSH)
+should add new card types to the stream rather than new window regions.
+
+## Limits
+
+- The stream keeps the last 30 runs and is not restored after a restart; History keeps the statements.
+- The amber state follows the Begin, Commit and Rollback controls. Typing `BEGIN` or `COMMIT` as SQL does not change it.
