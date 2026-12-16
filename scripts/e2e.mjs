@@ -2,6 +2,7 @@
 // Usage: DEVNEX_PASSWORD=... [DEVNEX_ENGINE=mysql|postgresql] [DEVNEX_PORT=...] [DEVNEX_APP=path/to/DevNex.exe] node scripts/e2e.mjs
 import { spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -114,6 +115,55 @@ async function transfers() {
   await query(engine === 'postgresql' ? 'DROP SCHEMA devnex_e2e CASCADE' : 'DROP DATABASE devnex_e2e')
 }
 
+/** A stand-in for an AI provider, so no real service is called. */
+async function assistant() {
+  const received = []
+  const provider = createServer((req, res) => {
+    let body = ''
+    req.on('data', (d) => (body += d))
+    req.on('end', () => {
+      received.push({ key: req.headers['x-api-key'], body: JSON.parse(body) })
+      res.end(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Counting them.\n\n\`\`\`sql\nSELECT 40 + 2;\n\`\`\`' }] }))
+    })
+  })
+  await new Promise((r) => provider.listen(0, '127.0.0.1', r))
+  const set = (label, value) =>
+    evaluate(`(() => {
+      const input = document.querySelector('[role=dialog] [aria-label=${JSON.stringify(label)}]')
+      const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement
+      Object.getOwnPropertyDescriptor(proto.prototype, 'value').set.call(input, ${JSON.stringify(value)})
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })()`)
+
+  await click('[aria-label=Composer] button', 'Ask AI')
+  await until('provider setup opens first', `!!document.querySelector('[role=dialog][aria-label="AI provider"]')`)
+  await set('Address', `http://127.0.0.1:${provider.address().port}`)
+  await set('API key', 'e2e-test-key')
+  await click('[role=dialog] button[type=submit]')
+  await until('provider saved', `!document.querySelector('[role=dialog]')`)
+  await click('[aria-label=Composer] button', 'Ask AI')
+  await until('ask dialog opens', `!!document.querySelector('[role=dialog][aria-label="Ask AI"]')`)
+  await set('Question', 'count the users')
+  await click('[role=dialog] button', 'Review')
+  await until('request is shown before sending', `document.querySelector('[data-preview]')?.textContent.includes('count the users')`)
+  if (received.length) throw new Error('Something was sent before the user agreed')
+  const shown = await evaluate(`document.querySelector('[data-preview]').textContent`)
+  await screenshot('ai-review')
+  await click('[role=dialog] button', 'Send')
+  await until('answer arrives', `document.querySelector('[data-answer]')?.textContent.includes('Counting them')`)
+  if (received[0].body.messages[0].content !== shown) throw new Error('What was sent differs from what was shown')
+  if (received[0].key !== 'e2e-test-key' || !shown.includes('Schema "')) throw new Error('Key or schema missing')
+  console.log('ok  exactly the reviewed text was sent')
+  await click('article button', 'Load into editor')
+  await until('suggestion is loaded, not run', `document.querySelector('.cm-content').textContent.includes('SELECT 40 + 2')`)
+  await screenshot('ai-answer')
+
+  await click('[aria-label=Composer] button', 'Run')
+  await until('suggestion runs when the user says so', `[...document.querySelectorAll('[role=cell]')].some((c) => c.textContent === '42')`)
+  await evaluate('window.devnex.deleteAiSettings()')
+  provider.close()
+}
+
 try {
   let target
   for (let i = 0; i < 100 && !target; i++) {
@@ -164,6 +214,7 @@ try {
   await click('[title="Toggle theme"]')
   await screenshot('light')
   await click('[title="Toggle theme"]')
+  await assistant()
   if (!packaged) await transfers()
   await click('[title="Connection options"]')
   await click('button.row', 'Delete')
@@ -176,9 +227,11 @@ try {
   // The profile directory is temporary, but saved passwords live in the OS store: always remove them.
   if (socket?.readyState === WebSocket.OPEN) {
     await evaluate('window.devnex.listProfiles().then((all) => Promise.all(all.map((p) => window.devnex.deleteProfile(p.id))))').catch(() => {})
+    await evaluate('window.devnex.deleteAiSettings()').catch(() => {})
   }
   socket?.close()
   app.kill()
+  setTimeout(() => process.exit(), 3000).unref()
   await sleep(1000)
   rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
   rmSync(files, { recursive: true, force: true })

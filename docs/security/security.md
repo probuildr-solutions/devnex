@@ -14,6 +14,7 @@
 - SSH: host key verified before credentials are sent, changed keys refused, strict key exchange,
   authenticated encryption only; local file paths come only from native dialogs
 - Import and export paths come only from native dialogs; imports and SQL files are confirmed first
+- AI requests are shown in full before they are sent, contain no table contents, and use a key bound to one provider address
 - Tunnels listen on loopback only; a database password is dropped if its SSH route changes
 - WebSocket: handshake verified, message size and send queue bounded, traffic to the UI batched and
   capped; messages are held in memory only
@@ -32,6 +33,7 @@
 | First SSH connection | The fingerprint is only as good as the check the user makes. |
 | SSH protocol code | Written in-house and not externally audited, though its cryptography is from `node:crypto`. |
 | Exported and SQL files | Exports are stored unencrypted. A SQL file runs with the full rights of the connection. CSV opened in a spreadsheet can contain formulas taken from the data. |
+| AI provider | What you send is subject to the provider’s terms. Table and column names can themselves be sensitive. Names or data in a database could try to steer the answer, so read SQL before running it. |
 | Open tunnel | Any program or user on this computer can connect through a running tunnel or SOCKS proxy. |
 | Tampered build | No code signing, notarisation or update channel yet. |
 

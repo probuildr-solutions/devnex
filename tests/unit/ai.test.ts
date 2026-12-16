@@ -1,0 +1,131 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createAiServices, type StoredAi } from '../../apps/desktop/main/ai-services.ts'
+import { send } from '../../native/protocol-engines/http/client.ts'
+import { buildPrompt } from '../../packages/ai/prompt.ts'
+import { buildRequest, checkBaseUrl, readAnswer } from '../../packages/ai/providers.ts'
+import type { HttpResponseData } from '../../packages/contracts/http.ts'
+import { JsonStore } from '../../packages/core/profile-store.ts'
+
+const reply = (status: number, body: unknown) => ({ status, statusText: 'x', body: JSON.stringify(body) }) as HttpResponseData
+
+describe('providers', () => {
+  it('allows plain http only to this computer', () => {
+    expect(checkBaseUrl('https://api.anthropic.com/')).toBe('https://api.anthropic.com')
+    expect(checkBaseUrl('http://localhost:11434/v1')).toBe('http://localhost:11434/v1')
+    for (const bad of ['http://example.com', 'ftp://x', 'https://u:p@example.com', 'https://a.com/?k=1', 'nonsense']) {
+      expect(() => checkBaseUrl(bad), bad).toThrow()
+    }
+  })
+
+  it('asks Claude for fallbacks only where they exist', () => {
+    const build = (model: string, baseUrl = 'https://api.anthropic.com') =>
+      buildRequest({ kind: 'anthropic', baseUrl, model }, 'k', 's', 'm')
+    const current = build('claude-opus-5-5')
+    expect(current.url).toBe('https://api.anthropic.com/v1/messages')
+    expect(current.headers).toContainEqual(['anthropic-beta', 'server-side-fallback-2026-07-01'])
+    expect(JSON.parse(current.body)).toMatchObject({ model: 'claude-opus-5-5', fallbacks: 'default', system: 's' })
+    for (const other of [build('claude-haiku-5-5'), build('claude-opus-5-5', 'https://proxy.example')]) {
+      expect(JSON.parse(other.body)).not.toHaveProperty('fallbacks')
+    }
+  })
+
+  it('reads answers, refusals and errors', () => {
+    const answer = readAnswer('anthropic', reply(200, {
+      stop_reason: 'end_turn',
+      content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: 'Here:\n```sql\nSELECT 1;\n```' }],
+    }))
+    expect(answer).toEqual({ text: 'Here:\n```sql\nSELECT 1;\n```', sql: 'SELECT 1;', truncated: false })
+    expect(readAnswer('openai', reply(200, { choices: [{ finish_reason: 'length', message: { content: 'cut' } }] })).truncated).toBe(true)
+    expect(() => readAnswer('anthropic', reply(200, { stop_reason: 'refusal', content: [{ type: 'text', text: 'partial' }] }))).toThrow('declined')
+    expect(() => readAnswer('anthropic', reply(401, { error: { message: 'bad key' } }))).toThrow('401: bad key. Check the API key')
+    expect(() => readAnswer('openai', reply(200, {}))).toThrow('no answer')
+  })
+})
+
+describe('prompt', () => {
+  it('sends structure and the statement, hiding literals near credentials', () => {
+    const { system, message } = buildPrompt({
+      task: 'fix', engine: 'mysql', question: '', namespace: 'shop',
+      sql: "CREATE USER a IDENTIFIED BY 's3cr\\'et'", error: "syntax near 'PASSWORD=hunter2'",
+      tables: [{ name: 't', type: 'table', columns: [{ name: 'id', type: 'int', nullable: false, key: 'PRI' }] }],
+    })
+    expect(system).toContain('MySQL')
+    expect(message).toContain('table t (id int primary key not null)')
+    expect(message).not.toMatch(/s3cr|hunter2/)
+  })
+})
+
+describe('AI services against a local provider', () => {
+  const seen: { url: string; headers: http.IncomingHttpHeaders; body: any }[] = []
+  let server: http.Server
+  let base: string
+  let dir: string
+
+  beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'devnex-ai-'))
+    server = http.createServer((req, res) => {
+      let body = ''
+      req.on('data', (d) => (body += d))
+      req.on('end', () => {
+        seen.push({ url: req.url!, headers: req.headers, body: JSON.parse(body) })
+        res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: '```sql\nSELECT 2;\n```' } }] }))
+      })
+    })
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`
+  })
+  afterAll(() => {
+    server.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  const setup = () => {
+    const secrets = new Map<string, string>()
+    const services = createAiServices({
+      settings: new JsonStore<StoredAi | null>(join(dir, `${crypto.randomUUID()}.json`), null),
+      vault: { set: (k, v) => void secrets.set(k, v), get: (k) => secrets.get(k) ?? null, delete: (k) => void secrets.delete(k) },
+      http: { call: async <T>(_: string, { request }: any) => (await send({ ...request, body: Buffer.from(request.body) })) as T },
+      database: {
+        tables: async () => [{ name: 'other', type: 'table' }, { name: 'orders', type: 'table' }],
+        columns: async () => [{ name: 'id', type: 'int', nullable: false, key: 'PRI' }],
+      },
+    })
+    return { services, secrets }
+  }
+  const request = () => ({
+    requestId: crypto.randomUUID(), task: 'write' as const, engine: 'mysql' as const, question: 'count the orders',
+    schema: { connectionId: crypto.randomUUID(), database: 'shop' },
+  })
+
+  it('sends nothing until asked, then exactly what was previewed, once', async () => {
+    const { services } = setup()
+    const saved = await services.saveAiSettings({ kind: 'openai', baseUrl: base, model: 'local', apiKey: 'test-key' })
+    expect(saved).toEqual({ kind: 'openai', baseUrl: base, model: 'local', hasKey: true })
+    const input = request()
+    const preview = await services.prepareAi(input)
+    expect(seen).toHaveLength(0)
+    // The table named in the question comes first.
+    expect(preview.message.indexOf('orders')).toBeLessThan(preview.message.indexOf('other'))
+    expect(await services.askAi(input.requestId)).toMatchObject({ sql: 'SELECT 2;' })
+    expect(seen[0]!.url).toBe('/v1/chat/completions')
+    expect(seen[0]!.headers.authorization).toBe('Bearer test-key')
+    expect(seen[0]!.body.messages[1].content).toBe(preview.message)
+    await expect(services.askAi(input.requestId)).rejects.toThrow('Review the request again')
+  })
+
+  it('never carries a key to another address', async () => {
+    const { services, secrets } = setup()
+    await services.saveAiSettings({ kind: 'openai', baseUrl: base, model: 'm', apiKey: 'test-key' })
+    const input = request()
+    await services.prepareAi(input)
+    const moved = await services.saveAiSettings({ kind: 'openai', baseUrl: 'https://elsewhere.example/v1', model: 'm' })
+    expect(moved.hasKey).toBe(false)
+    expect(secrets.size).toBe(0)
+    await expect(services.askAi(input.requestId)).rejects.toThrow('Review the request again')
+  })
+})

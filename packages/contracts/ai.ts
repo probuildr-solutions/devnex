@@ -1,0 +1,61 @@
+// AI assistance contracts. API keys go in; they never come back out.
+import { z } from 'zod'
+
+const Id = z.uuid()
+const Name = z.string().min(1).max(256)
+
+export const AI_KINDS = {
+  anthropic: { label: 'Claude (Anthropic)', baseUrl: 'https://api.anthropic.com', model: 'claude-opus-5-5' },
+  openai: { label: 'OpenAI-compatible (including local models)', baseUrl: 'https://api.openai.com/v1', model: '' },
+} as const
+
+export const AiSettingsInput = z.strictObject({
+  kind: z.enum(['anthropic', 'openai']),
+  baseUrl: z.string().trim().min(1).max(500),
+  model: z.string().trim().min(1, 'Enter a model name').max(200).regex(/^[^\s]+$/, 'A model name has no spaces'),
+  /** Omitted keeps the stored key; an empty string removes it. */
+  apiKey: z.string().max(1000).regex(/^[\x21-\x7e]*$/, 'The key contains spaces or unusual characters').optional(),
+})
+export type AiSettingsInput = z.input<typeof AiSettingsInput>
+export interface AiSettings {
+  kind: 'anthropic' | 'openai'
+  baseUrl: string
+  model: string
+  hasKey: boolean
+}
+
+export const AI_TASKS = {
+  write: 'Write a query',
+  explain: 'Explain the query',
+  optimize: 'Optimise the query',
+  fix: 'Fix the error',
+} as const
+
+export const AiPrepareInput = z.strictObject({
+  requestId: Id,
+  task: z.enum(['write', 'explain', 'optimize', 'fix']),
+  engine: z.enum(['mysql', 'postgresql']),
+  question: z.string().max(4000),
+  sql: z.string().max(20_000).optional(),
+  error: z.string().max(4000).optional(),
+  /** Where to read table structure from; omit to send none. */
+  schema: z.strictObject({ connectionId: Id, database: Name }).optional(),
+})
+export type AiPrepareInput = z.input<typeof AiPrepareInput>
+
+/** Exactly what will leave the computer if the user sends it. */
+export interface AiPreview {
+  destination: string
+  model: string
+  system: string
+  message: string
+  tables: number
+  omittedTables: number
+}
+
+export interface AiAnswer {
+  text: string
+  /** The first SQL block of the answer. */
+  sql?: string
+  truncated: boolean
+}

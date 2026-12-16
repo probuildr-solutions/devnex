@@ -17,13 +17,14 @@ export interface Run {
   error?: string
 }
 
-export function RunCard({ run, onReuse, onDismiss, onCancel, onExport }: {
+export function RunCard({ run, onReuse, onDismiss, onCancel, onExport, onFix }: {
   run: Run
   onReuse(sql: string): void
   onDismiss(): void
   onCancel(): void
   /** Runs the statement again and writes every row to a file. */
   onExport?(): void
+  onFix(): void
 }) {
   const [index, setIndex] = useState(0)
   const [folded, setFolded] = useState(false)
@@ -48,6 +49,7 @@ export function RunCard({ run, onReuse, onDismiss, onCancel, onExport }: {
         {onExport && run.status === 'done' && !!set?.columns.length && (
           <button className="ghost" title="Run again and save every row to a file" onClick={onExport}>Export</button>
         )}
+        {run.status === 'error' && <button className="ghost text-accent" onClick={onFix}>✦ Fix with AI</button>}
         <button className="ghost" onClick={() => onReuse(run.sql)}>Reuse</button>
         {run.status !== 'running' && (
           <>

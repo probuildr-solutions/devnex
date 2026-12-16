@@ -11,6 +11,7 @@ import { HostClient } from './host-client.ts'
 import { createSshServices } from './ssh-services.ts'
 import type { Server, Tunnel } from '../../../packages/contracts/ssh.ts'
 import type { KnownHostKey } from '../../../native/protocol-engines/ssh/transport.ts'
+import { createAiServices, type StoredAi } from './ai-services.ts'
 import { createDataServices } from './data-services.ts'
 import { createServices } from './services.ts'
 import { runSmoke } from './smoke.ts'
@@ -135,6 +136,12 @@ function start(): void {
       http,
     }),
     ...remote,
+    ...createAiServices({
+      settings: new JsonStore<StoredAi | null>(join(userData, 'ai.json'), null),
+      vault,
+      http,
+      database,
+    }),
     ...createDataServices({
       profile,
       host,

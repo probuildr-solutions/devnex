@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ConnectionStatus } from '../../../../packages/contracts/driver.ts'
 import type { Server } from '../../../../packages/contracts/ssh.ts'
+import type { AiPreview } from '../../../../packages/contracts/ai.ts'
 import type { Environment, SocketEvent } from '../../../../packages/contracts/http.ts'
 import type { HistoryEntry, Profile } from '../../../../packages/contracts/ipc.ts'
+import { AiCard, type AiRun } from './AiCard.tsx'
+import { AiSettingsDialog } from './AiSettingsDialog.tsx'
 import { api } from './api.ts'
+import { AskAiDialog, type Asking, type AiTask } from './AskAiDialog.tsx'
 import { ApiAtlas } from './ApiAtlas.tsx'
 import { Atlas } from './Atlas.tsx'
 import { CommandPalette, type Command } from './CommandPalette.tsx'
@@ -30,7 +34,7 @@ import { useApiStudio } from './useApiStudio.ts'
 import { useTransfers } from './useTransfers.ts'
 
 /** Old cards are dropped so a long session does not keep every result in memory. */
-type StreamRun = Run | HttpRun | SocketRun | SshRun | TunnelRun | JobRun
+type StreamRun = Run | HttpRun | SocketRun | SshRun | TunnelRun | JobRun | AiRun
 type Studio = 'data' | 'api' | 'ssh'
 
 const MAX_RUNS = 30
@@ -47,6 +51,8 @@ export function App() {
     return stored === 'api' || stored === 'ssh' ? stored : 'data'
   })
   const [tunnelDialog, setTunnelDialog] = useState(false)
+  const [asking, setAsking] = useState<Asking>()
+  const [aiSetup, setAiSetup] = useState(false)
   /** Set while choosing how an import should treat failures; no table means a SQL file. */
   const [importing, setImporting] = useState<{ table?: string }>()
   const [serverDialog, setServerDialog] = useState<{ server?: Server }>()
@@ -81,7 +87,7 @@ export function App() {
     }
     return next
   }), [])
-  const patchRun = (id: string, change: Partial<Run> | Partial<HttpRun> | Partial<SocketRun> | Partial<SshRun> | Partial<TunnelRun>, onlyIfStatus?: string) =>
+  const patchRun = (id: string, change: Partial<Run> | Partial<HttpRun> | Partial<SocketRun> | Partial<SshRun> | Partial<TunnelRun> | Partial<AiRun>, onlyIfStatus?: string) =>
     setRuns((all) => all.map((r) =>
       r.id === id && (!onlyIfStatus || r.status === onlyIfStatus) ? ({ ...r, ...change } as StreamRun) : r))
   const onSocket = useCallback((events: SocketEvent[]) => setRuns((all) => applySocketEvents(all, events)), [])
@@ -195,6 +201,37 @@ export function App() {
     }
   }
 
+  /** Opens the assistant; a failed run brings its own statement, error and connection. */
+  const askAi = (task: AiTask, failed?: Run) =>
+    attempt('AI', async () => {
+      if (!(await api.getAiSettings())) return setAiSetup(true)
+      const connectionId = failed?.connectionId ?? activeId
+      const profile = profiles.find((p) => p.id === connectionId)
+      const chosen = failed ? failed.database : database
+      // PostgreSQL has a default schema; MySQL needs a database to be chosen.
+      const namespace = chosen ?? (profile?.engine === 'postgresql' ? 'public' : undefined)
+      setAsking({
+        task, engine: profile?.engine ?? 'mysql', sql: failed?.sql ?? draft.sql, error: failed?.error,
+        schema: connectionId && connected[connectionId] && namespace ? { connectionId, database: namespace } : undefined,
+      })
+    })
+
+  const sendAi = async (id: string, title: string, preview: AiPreview) => {
+    setAsking(undefined)
+    addRun({ kind: 'ai', id, title, model: preview.model, hue: hueFor('ai'), startedAt: Date.now(), status: 'running' })
+    try {
+      const answer = await api.askAi(id)
+      patchRun(id, { status: 'done', answer }, 'running')
+    } catch (e) {
+      patchRun(id, { status: 'error', error: (e as Error).message }, 'running')
+    }
+  }
+
+  const cancelAi = (id: string) => {
+    patchRun(id, { status: 'cancelled' }, 'running')
+    void attempt('Cancel', () => api.cancelAi(id))
+  }
+
   const cancel = (target: Run) =>
     attempt('Cancel', () => api.cancel({ connectionId: target.connectionId, executionId: target.id }))
 
@@ -229,6 +266,8 @@ export function App() {
     { title: 'API: New environment', run: () => setEnvDialog({}) },
     { title: 'Connection: New database connection', run: () => setDialog({}) },
     { title: 'Query: Run', run: () => void run(draft.sql) },
+    { title: 'AI: Ask about SQL…', run: () => { setStudio('data'); void askAi('write') } },
+    { title: 'AI: Provider settings', run: () => setAiSetup(true) },
     { title: 'Data: Run SQL file…', run: () => { setStudio('data'); runFile() } },
     { title: 'Query: History', run: () => void showHistory() },
     { title: 'Transaction: Begin', run: () => void tx('begin') },
@@ -381,7 +420,9 @@ export function App() {
             )}
             {runs.map((r, i) => (
               <div key={r.id} className={`shrink-0 ${i === 0 ? 'mt-auto' : ''}`}>
-                {r.kind === 'job' ? (
+                {r.kind === 'ai' ? (
+                  <AiCard run={r} onUse={(sql) => { setStudio('data'); load(sql) }} onCancel={() => cancelAi(r.id)} onDismiss={() => dropRun(r.id)} />
+                ) : r.kind === 'job' ? (
                   <JobCard run={r} onCancel={() => transfers.cancel(r.id)} onDismiss={() => dropRun(r.id)} />
                 ) : r.kind === 'tunnel' ? (
                   <TunnelCard run={r} onStop={() => sshStudio.stopTunnel(r.id)} onDismiss={() => dropRun(r.id)} onRestart={() => { const tunnel = sshStudio.tunnels.find((t) => t.id === r.tunnelId); if (tunnel) { dropRun(r.id); void sshStudio.startTunnel(tunnel) } }} />
@@ -392,7 +433,7 @@ export function App() {
                 ) : r.kind === 'http' ? (
                   <HttpRunCard run={r} onReuse={(request) => { setStudio('api'); apiStudio.reuse(request) }} onCancel={() => apiStudio.cancel(r.id)} onDismiss={() => dropRun(r.id)} />
                 ) : (
-                  <RunCard run={r} onReuse={(sql) => { setStudio('data'); load(sql) }} onCancel={() => void cancel(r)} onDismiss={() => dropRun(r.id)} onExport={connected[r.connectionId] ? () => void transfers.exportQuery(r, r.sql) : undefined} />
+                  <RunCard run={r} onReuse={(sql) => { setStudio('data'); load(sql) }} onCancel={() => void cancel(r)} onDismiss={() => dropRun(r.id)} onFix={() => void askAi('fix', r)} onExport={connected[r.connectionId] ? () => void transfers.exportQuery(r, r.sql) : undefined} />
                 )}
               </div>
             ))}
@@ -448,6 +489,7 @@ export function App() {
                 <button className="ghost" aria-pressed={atlas} title="Ctrl+B" onClick={() => setAtlas(!atlas)}>Atlas</button>
               )}
               <button className="ghost" onClick={() => (history ? setHistory(undefined) : void showHistory())}>History</button>
+              <button className="ghost text-accent" onClick={() => void askAi('write')}>✦ Ask AI</button>
               {status && !transaction && <button className="ghost" disabled={busy} onClick={() => tx('begin')}>Begin transaction</button>}
               <span className="flex-1 truncate text-right text-xs text-muted">
                 {status ? `${active?.name}${database ? ` / ${database}` : ''} · ${engine.label} ${status.serverVersion} · ${status.secure ? 'TLS' : 'no TLS'}` : 'Not connected'}
@@ -464,6 +506,15 @@ export function App() {
           {notice.text}
         </div>
       )}
+      {asking && (
+        <AskAiDialog
+          asking={asking}
+          onClose={() => setAsking(undefined)}
+          onSetup={() => { setAsking(undefined); setAiSetup(true) }}
+          onSend={(id, title, preview) => void sendAi(id, title, preview)}
+        />
+      )}
+      {aiSetup && <AiSettingsDialog onClose={() => setAiSetup(false)} onSaved={() => setAiSetup(false)} />}
       {importing && here && (
         <ImportDialog
           title={importing.table ? `Import into ${database}.${importing.table}` : `Run a SQL file on ${here.connectionName}`}
