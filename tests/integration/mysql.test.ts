@@ -62,8 +62,9 @@ describe.runIf(!!env.DEVNEX_MYSQL_HOST)('MySQL server', () => {
     const started = Date.now()
     const running = driver.executeQuery({ sql: 'SELECT SLEEP(20)', executionId: 'slow' })
     await new Promise((r) => setTimeout(r, 500))
+    const settled = running.catch(() => {})
     await driver.cancelQuery('slow')
-    await running.catch(() => {})
+    await settled
     expect(Date.now() - started).toBeLessThan(10_000)
   })
 

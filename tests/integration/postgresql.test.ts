@@ -75,8 +75,10 @@ describe.runIf(!!env.DEVNEX_PG_HOST)('PostgreSQL server', () => {
     const running = driver.executeQuery({ sql: 'SELECT pg_sleep(20)', executionId: 'slow' })
     await new Promise((r) => setTimeout(r, 500))
     const started = Date.now()
+    // Listen before cancelling: the rejection can arrive while cancelQuery is still returning.
+    const rejected = expect(running).rejects.toMatchObject({ code: '57014' })
     await driver.cancelQuery('slow')
-    await expect(running).rejects.toMatchObject({ code: '57014' })
+    await rejected
     expect(Date.now() - started).toBeLessThan(10_000)
   })
 
@@ -100,8 +102,9 @@ describe.runIf(!!env.DEVNEX_PG_HOST)('PostgreSQL server', () => {
     expect((await secure.testConnection()).secure).toBe(true)
     const running = secure.executeQuery({ sql: 'SELECT pg_sleep(20)', executionId: 'tls' })
     await new Promise((r) => setTimeout(r, 500))
+    const rejected = expect(running).rejects.toMatchObject({ code: '57014' })
     await secure.cancelQuery('tls')
-    await expect(running).rejects.toMatchObject({ code: '57014' })
+    await rejected
     await secure.dispose()
     await expect(secure.connect({ ...config, tls: 'verify' })).rejects.toThrow(/certificate/i)
   })
