@@ -40,7 +40,7 @@ describe('providers', () => {
       stop_reason: 'end_turn',
       content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: 'Here:\n```sql\nSELECT 1;\n```' }],
     }))
-    expect(answer).toEqual({ text: 'Here:\n```sql\nSELECT 1;\n```', sql: 'SELECT 1;', truncated: false })
+    expect(answer).toEqual({ text: 'Here:\n```sql\nSELECT 1;\n```', statements: ['SELECT 1;'], truncated: false })
     expect(readAnswer('openai', reply(200, { choices: [{ finish_reason: 'length', message: { content: 'cut' } }] })).truncated).toBe(true)
     expect(() => readAnswer('anthropic', reply(200, { stop_reason: 'refusal', content: [{ type: 'text', text: 'partial' }] }))).toThrow('declined')
     expect(() => readAnswer('anthropic', reply(401, { error: { message: 'bad key' } }))).toThrow('401: bad key. Check the API key')
@@ -95,6 +95,7 @@ describe('AI services against a local provider', () => {
       database: {
         tables: async () => [{ name: 'other', type: 'table' }, { name: 'orders', type: 'table' }],
         columns: async () => [{ name: 'id', type: 'int', nullable: false, key: 'PRI' }],
+        describe: async () => [{ table: 'orders', rows: 1200, bytes: 4096, indexes: ['primary key PRIMARY (id)'], constraints: ['foreign key f (id) references other (id)'] }],
       },
     })
     return { services, secrets }
@@ -113,11 +114,22 @@ describe('AI services against a local provider', () => {
     expect(seen).toHaveLength(0)
     // The table named in the question comes first.
     expect(preview.message.indexOf('orders')).toBeLessThan(preview.message.indexOf('other'))
-    expect(await services.askAi(input.requestId)).toMatchObject({ sql: 'SELECT 2;' })
+    expect(await services.askAi(input.requestId)).toMatchObject({ statements: ['SELECT 2;'] })
     expect(seen[0]!.url).toBe('/v1/chat/completions')
     expect(seen[0]!.headers.authorization).toBe('Bearer test-key')
     expect(seen[0]!.body.messages[1].content).toBe(preview.message)
     await expect(services.askAi(input.requestId)).rejects.toThrow('Review the request again')
+  })
+
+  it('describes structure and size for a review, and nothing else', async () => {
+    const { services } = setup()
+    await services.saveAiSettings({ kind: 'openai', baseUrl: base, model: 'm' })
+    const { schema } = request()
+    const preview = await services.prepareSchemaAi({ requestId: crypto.randomUUID(), engine: 'mysql', schema, focus: 'the orders table' })
+    expect(preview.tables).toBe(2)
+    expect(preview.message).toContain('table orders (about 1200 rows, 4 KB)\n  columns: id int primary key not null\n  index: primary key PRIMARY (id)')
+    expect(preview.message).toContain('constraint: foreign key f (id) references other (id)')
+    expect(preview.message).toContain('Look especially at:\nthe orders table')
   })
 
   it('never carries a key to another address', async () => {

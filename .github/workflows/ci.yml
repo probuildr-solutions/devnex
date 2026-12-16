@@ -91,7 +91,7 @@ jobs:
             -p 5432:5432 ${{ matrix.image }}
           for i in $(seq 1 60); do docker exec pg pg_isready -h 127.0.0.1 -U postgres && break; sleep 1; done
           bash scripts/pg-enable-tls.sh pg
-      - run: npx vitest run tests/integration/postgresql tests/integration/import-export
+      - run: npx vitest run tests/integration/postgresql tests/integration/import-export tests/integration/describe
         env:
           DEVNEX_PG_HOST: 127.0.0.1
           DEVNEX_PG_PASSWORD: ci-only-password

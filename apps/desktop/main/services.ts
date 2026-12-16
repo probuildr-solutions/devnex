@@ -4,7 +4,7 @@ import {
   CancelRef, DatabaseRef, Id, ProfileInput, QueryInput, TableRef, TxInput,
   type DevNexApi, type HistoryEntry, type Profile,
 } from '../../../packages/contracts/ipc.ts'
-import type { QueryResult } from '../../../packages/contracts/driver.ts'
+import type { QueryResult, TableDetails } from '../../../packages/contracts/driver.ts'
 import { destructiveReason } from '../../../packages/contracts/sql-safety.ts'
 import type { JsonStore } from '../../../packages/core/profile-store.ts'
 import type { Vault } from '../../../packages/core/vault.ts'
@@ -149,5 +149,7 @@ export function createServices({ profiles, history, vault, host, confirm, forwar
       return history.get()
     },
   } satisfies Partial<DevNexApi>
-  return { ...services, profile: find }
+  /** For the AI features only; the interface does not need it. */
+  const describe = (ref: unknown) => host.call<TableDetails[]>('describe', DatabaseRef.parse(ref))
+  return { ...services, profile: find, describe }
 }

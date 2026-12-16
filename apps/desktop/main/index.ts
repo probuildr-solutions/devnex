@@ -112,7 +112,7 @@ function start(): void {
       },
     },
   })
-  const { profile, ...database } = createServices({
+  const { profile, describe, ...database } = createServices({
     forwarder,
     profiles: new JsonStore<Profile[]>(join(userData, 'connections.json'), []),
     history: new JsonStore<HistoryEntry[]>(join(userData, 'history.json'), []),
@@ -141,7 +141,7 @@ function start(): void {
       settings: new JsonStore<StoredAi | null>(join(userData, 'ai.json'), null),
       vault,
       http,
-      database,
+      database: { ...database, describe },
       secrets: () => secretValues(environments, vault),
     }),
     ...createDataServices({

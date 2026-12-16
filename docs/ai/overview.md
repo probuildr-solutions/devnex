@@ -32,6 +32,17 @@ The request is shown in full and leaves the computer only when you press **Send*
 Table contents are never read for this. Statements and error messages can contain data values. String
 literals are masked when the text mentions `PASSWORD` or `IDENTIFIED`; nothing else is masked.
 
+## Analysing a schema
+
+**✦ Analyse** in the Atlas header (or "AI: Analyse schema…") reviews the selected database or schema:
+indexes, keys and relationships, integrity risks and types. It sends table and column names, types,
+indexes, constraints and the server's row and size estimates, never table contents. Up to 60 tables
+(about 60,000 characters) are sent; the preview says how many were left out, and tables named in the
+focus box go first.
+
+Each suggested statement can be loaded into the editor. None runs until you run it. Without a query
+workload or data, index advice is a hypothesis: check it against how the tables are really used.
+
 ## Debugging an API call
 
 **✦ Debug with AI** on a response or failed request. It sends the method, URL as written (with
@@ -56,5 +67,5 @@ provider (server-side fallback). Redirects are not followed.
 
 ## Not yet
 
-Streaming answers, follow-up questions, execution plans, schema analysis, WebSocket sessions, SSH and
+Streaming answers, follow-up questions, execution plans, WebSocket sessions, SSH and
 other parts of the app.

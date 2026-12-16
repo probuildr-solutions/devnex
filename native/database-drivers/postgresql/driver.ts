@@ -2,7 +2,7 @@
 // A session is bound to one database, so the explorer browses the schemas inside it.
 import { randomUUID } from 'node:crypto'
 import type {
-  ColumnInfo, DatabaseDriver, QueryRequest, QueryResult, ResultSet, TableInfo,
+  ColumnInfo, DatabaseDriver, QueryRequest, QueryResult, ResultSet, TableDetails, TableInfo,
 } from '../../../packages/contracts/driver.ts'
 import type { Cell } from '../../index.ts'
 import { PgConnection, type PgConfig } from './connection.ts'
@@ -122,6 +122,33 @@ export class PostgresDriver implements DatabaseDriver {
     return rows.map((r) => ({
       name: String(r[0]), type: String(r[1]), nullable: r[2] !== 'true', key: r[3] === 'true' ? 'PRI' : '',
     }))
+  }
+
+  async describeTables(schema: string): Promise<TableDetails[]> {
+    const tables =
+      'FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace ' +
+      `WHERE n.nspname = ${literal(schema)} AND c.relkind IN ('r', 'p', 'm')`
+    const found = new Map<string, TableDetails>()
+    const of = (name: unknown) => {
+      const table = String(name)
+      if (!found.has(table)) found.set(table, { table, indexes: [], constraints: [] })
+      return found.get(table)!
+    }
+    const estimate = (value: Cell | undefined) => (value === null || Number(value) < 0 ? undefined : Number(value))
+    for (const [name, rows, bytes] of await this.rows(
+      `SELECT c.relname, c.reltuples::bigint, pg_catalog.pg_total_relation_size(c.oid) ${tables}`,
+    )) Object.assign(of(name), { rows: estimate(rows), bytes: estimate(bytes) })
+    for (const [name, definition] of await this.rows(
+      'SELECT c.relname, pg_catalog.pg_get_indexdef(i.indexrelid) FROM pg_catalog.pg_index i ' +
+        'JOIN pg_catalog.pg_class c ON c.oid = i.indrelid JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace ' +
+        `WHERE n.nspname = ${literal(schema)} ORDER BY 1, 2`,
+    )) of(name).indexes.push(String(definition))
+    for (const [name, constraint, definition] of await this.rows(
+      'SELECT c.relname, k.conname, pg_catalog.pg_get_constraintdef(k.oid) FROM pg_catalog.pg_constraint k ' +
+        'JOIN pg_catalog.pg_class c ON c.oid = k.conrelid JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace ' +
+        `WHERE n.nspname = ${literal(schema)} AND k.contype IN ('p', 'u', 'f', 'c', 'x') ORDER BY 1, 2`,
+    )) of(name).constraints.push(`${constraint}: ${definition}`)
+    return [...found.values()]
   }
 
   /** `request.database` names the schema to put first on the search path. */

@@ -53,7 +53,8 @@ export function buildRequest(
   return { ...common, url: `${settings.baseUrl}/chat/completions`, body: JSON.stringify(body) }
 }
 
-const sqlBlock = (text: string) => /```(?:sql|mysql|postgresql|pgsql)[^\n]*\n([\s\S]*?)```/i.exec(text)?.[1]?.trim()
+const sqlBlocks = (text: string) =>
+  [...text.matchAll(/```(?:sql|mysql|postgresql|pgsql)[^\n]*\n([\s\S]*?)```/gi)].map((m) => m[1]!.trim()).filter(Boolean).slice(0, 20)
 
 export function readAnswer(kind: AiSettings['kind'], response: HttpResponseData): AiAnswer {
   let body: any
@@ -87,5 +88,5 @@ export function readAnswer(kind: AiSettings['kind'], response: HttpResponseData)
     truncated = choice?.finish_reason === 'length'
   }
   if (!text) throw new Error('The provider returned no answer')
-  return { text, sql: sqlBlock(text), truncated }
+  return { text, statements: sqlBlocks(text), truncated }
 }

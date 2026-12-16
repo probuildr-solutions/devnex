@@ -66,6 +66,14 @@ export type AiPrepareApiInput = z.input<typeof AiPrepareApiInput>
 /** The same, with defaults filled in. */
 export type AiApiExchange = z.output<typeof AiPrepareApiInput>
 
+export const AiPrepareSchemaInput = z.strictObject({
+  requestId: Id,
+  engine: z.enum(['mysql', 'postgresql']),
+  schema: z.strictObject({ connectionId: Id, database: Name }),
+  focus: z.string().max(4000),
+})
+export type AiPrepareSchemaInput = z.input<typeof AiPrepareSchemaInput>
+
 /** Exactly what will leave the computer if the user sends it. */
 export interface AiPreview {
   destination: string
@@ -78,7 +86,7 @@ export interface AiPreview {
 
 export interface AiAnswer {
   text: string
-  /** The first SQL block of the answer. */
-  sql?: string
+  /** The SQL blocks of the answer, in order. */
+  statements: string[]
   truncated: boolean
 }

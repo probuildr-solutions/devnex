@@ -19,7 +19,7 @@ export function AiCard({ run, onUse, onCancel, onDismiss }: {
   onCancel(): void
   onDismiss(): void
 }) {
-  const sql = run.answer?.sql
+  const statements = run.answer?.statements ?? []
   return (
     <article className="glass rise relative overflow-hidden" style={{ '--hue': run.hue } as React.CSSProperties}>
       <div className={`absolute inset-y-0 left-0 w-1 ${run.status === 'error' ? 'bg-danger' : 'bg-accent'}`} />
@@ -30,7 +30,13 @@ export function AiCard({ run, onUse, onCancel, onDismiss }: {
         <span className="whitespace-nowrap">{new Date(run.startedAt).toLocaleTimeString()}</span>
         {run.status === 'cancelled' && <span className="text-warn">· Cancelled</span>}
         <span className="flex-1" />
-        {sql && <button className="btn" onClick={() => onUse(sql)}>Load into editor</button>}
+        {statements.length === 1 && <button className="btn" onClick={() => onUse(statements[0]!)}>Load into editor</button>}
+        {statements.length > 1 && (
+          <select className="field w-auto py-0.5" aria-label="Load a statement into the editor" value="" onChange={(e) => onUse(statements[Number(e.target.value)]!)}>
+            <option value="" disabled>Load a statement… ({statements.length})</option>
+            {statements.map((sql, i) => <option key={i} value={i}>{i + 1}. {sql.replace(/\s+/g, ' ').slice(0, 60)}</option>)}
+          </select>
+        )}
         {run.status === 'running'
           ? <button className="btn" onClick={onCancel}>■ Cancel</button>
           : <button className="ghost" title="Remove from stream" onClick={onDismiss}>✕</button>}

@@ -55,7 +55,7 @@ function TableCard({ connectionId, database, table, onPreview, onExport, onImpor
   )
 }
 
-export function Atlas({ connectionId, database, onDatabase, onPreview, onExport, onImport, onRunFile }: {
+export function Atlas({ connectionId, database, onDatabase, onPreview, onExport, onImport, onRunFile, onAnalyse }: {
   connectionId: string
   database?: string
   onDatabase(name: string): void
@@ -63,6 +63,7 @@ export function Atlas({ connectionId, database, onDatabase, onPreview, onExport,
   onExport(table: string): void
   onImport(table: string): void
   onRunFile(): void
+  onAnalyse(): void
 }) {
   const [databases, setDatabases] = useState<string[]>()
   const [tables, setTables] = useState<TableInfo[]>()
@@ -90,6 +91,7 @@ export function Atlas({ connectionId, database, onDatabase, onPreview, onExport,
     <aside className="glass rise flex w-72 shrink-0 flex-col gap-2 overflow-hidden p-3" aria-label="Database explorer">
       <div className="flex items-center">
         <h2 className="flex-1 text-sm font-semibold">Atlas</h2>
+        {database && <button className="ghost text-accent" title={`Analyse the structure of ${database} with AI`} onClick={onAnalyse}>✦ Analyse</button>}
         <button className="ghost" title="Run a SQL file" onClick={onRunFile}>Run file…</button>
         <button className="ghost" title="Refresh" onClick={() => setVersion((v) => v + 1)}>⟳</button>
       </div>

@@ -67,6 +67,7 @@ const methods: Record<string, (p: any) => Promise<unknown>> = {
   databases: async ({ connectionId }) => driver(connectionId).listNamespaces(),
   tables: async ({ connectionId, database }) => driver(connectionId).listTables(database),
   columns: async ({ connectionId, database, table }) => driver(connectionId).listColumns(database, table),
+  describe: async ({ connectionId, database }) => driver(connectionId).describeTables(database),
   async job({ connectionId, request }: { connectionId: string; request: JobRequest }) {
     const open = driver(connectionId)
     const { engine = 'mysql', ...config } = configs.get(connectionId)!

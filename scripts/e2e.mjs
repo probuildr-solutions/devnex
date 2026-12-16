@@ -105,7 +105,10 @@ async function transfers() {
   await screenshot('transfers')
 
   await click('[title="Query first 100 rows of items"]')
-  await until('query result can be exported', `!!document.querySelector('[title="Run again and save every row to a file"]')`)
+  await until('query result can be exported', `(() => {
+    const card = [...document.querySelectorAll('[aria-label="Run stream"] article')].at(-1)
+    return card.querySelector('pre')?.textContent.includes('items') && !!card.querySelector('[title="Run again and save every row to a file"]')
+  })()`)
   await evaluate(`[...document.querySelectorAll('[title="Run again and save every row to a file"]')].at(-1).click()`)
   await finished('query result exports', '4 row(s)')
   if (!exported('query.csv').includes('"third, quoted"') || !exported('query.csv').includes('from; script')) {
@@ -123,6 +126,8 @@ async function assistant() {
     req.on('data', (d) => (body += d))
     req.on('end', () => {
       received.push({ key: req.headers['x-api-key'], body: JSON.parse(body) })
+      const review = JSON.parse(body).system.includes('database reviewer')
+      if (review) return res.end(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Two findings.\n```sql\nSELECT 1;\n```\n```sql\nSELECT 6 * 7;\n```' }] }))
       res.end(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Counting them.\n\n\`\`\`sql\nSELECT 40 + 2;\n\`\`\`' }] }))
     })
   })
@@ -160,6 +165,19 @@ async function assistant() {
 
   await click('[aria-label=Composer] button', 'Run')
   await until('suggestion runs when the user says so', `[...document.querySelectorAll('[role=cell]')].some((c) => c.textContent === '42')`)
+  await click('[aria-label="Database explorer"] button', 'Analyse')
+  await until('analysis dialog opens', `!!document.querySelector('[role=dialog][aria-label="Analyse schema"]')`)
+  await click('[role=dialog] button', 'Review')
+  await until('structure is shown before sending', `/index: |constraint: /.test(document.querySelector('[data-preview]')?.textContent ?? '')`)
+  await screenshot('ai-schema')
+  await click('[role=dialog] button', 'Send')
+  await until('findings offer each statement', `!!document.querySelector('[aria-label="Load a statement into the editor"]')`)
+  await evaluate(`(() => {
+    const select = document.querySelector('[aria-label="Load a statement into the editor"]')
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, '1')
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })()`)
+  await until('the chosen statement is loaded', `document.querySelector('.cm-content').textContent.includes('SELECT 6 * 7')`)
   await evaluate('window.devnex.deleteAiSettings()')
   provider.close()
 }

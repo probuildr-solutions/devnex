@@ -6,6 +6,7 @@ import type { Environment, SocketEvent } from '../../../../packages/contracts/ht
 import type { HistoryEntry, Profile } from '../../../../packages/contracts/ipc.ts'
 import { AiCard, type AiRun } from './AiCard.tsx'
 import { AiSettingsDialog } from './AiSettingsDialog.tsx'
+import { AnalyseSchemaDialog, type Analysing } from './AnalyseSchemaDialog.tsx'
 import { api } from './api.ts'
 import { AskAiDialog, type Asking, type AiTask } from './AskAiDialog.tsx'
 import { ApiAtlas } from './ApiAtlas.tsx'
@@ -55,6 +56,7 @@ export function App() {
   const [asking, setAsking] = useState<Asking>()
   const [aiSetup, setAiSetup] = useState(false)
   const [debugging, setDebugging] = useState<HttpRun>()
+  const [analysing, setAnalysing] = useState<Analysing>()
   /** Set while choosing how an import should treat failures; no table means a SQL file. */
   const [importing, setImporting] = useState<{ table?: string }>()
   const [serverDialog, setServerDialog] = useState<{ server?: Server }>()
@@ -224,9 +226,17 @@ export function App() {
       else setAiSetup(true)
     })
 
+  const analyse = () =>
+    attempt('AI', async () => {
+      if (!active || !status || !database) return say('Choose a database in Atlas to analyse.', true)
+      if (!(await api.getAiSettings())) return setAiSetup(true)
+      setAnalysing({ engine: active.engine, connectionId: active.id, database })
+    })
+
   const sendAi = async (id: string, title: string, preview: AiPreview) => {
     setAsking(undefined)
     setDebugging(undefined)
+    setAnalysing(undefined)
     addRun({ kind: 'ai', id, title, model: preview.model, hue: hueFor('ai'), startedAt: Date.now(), status: 'running' })
     try {
       const answer = await api.askAi(id)
@@ -276,6 +286,7 @@ export function App() {
     { title: 'Connection: New database connection', run: () => setDialog({}) },
     { title: 'Query: Run', run: () => void run(draft.sql) },
     { title: 'AI: Ask about SQL…', run: () => { setStudio('data'); void askAi('write') } },
+    { title: 'AI: Analyse schema…', run: () => { setStudio('data'); void analyse() } },
     { title: 'AI: Provider settings', run: () => setAiSetup(true) },
     { title: 'Data: Run SQL file…', run: () => { setStudio('data'); runFile() } },
     { title: 'Query: History', run: () => void showHistory() },
@@ -406,6 +417,7 @@ export function App() {
             onExport={(table) => here && void transfers.exportTable(here, table)}
             onImport={(table) => setImporting({ table })}
             onRunFile={runFile}
+            onAnalyse={() => void analyse()}
           />
         )}
 
@@ -528,6 +540,14 @@ export function App() {
           run={debugging}
           onClose={() => setDebugging(undefined)}
           onSetup={() => { setDebugging(undefined); setAiSetup(true) }}
+          onSend={(id, title, preview) => void sendAi(id, title, preview)}
+        />
+      )}
+      {analysing && (
+        <AnalyseSchemaDialog
+          target={analysing}
+          onClose={() => setAnalysing(undefined)}
+          onSetup={() => { setAnalysing(undefined); setAiSetup(true) }}
           onSend={(id, title, preview) => void sendAi(id, title, preview)}
         />
       )}

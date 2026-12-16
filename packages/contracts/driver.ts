@@ -13,6 +13,16 @@ export interface ColumnInfo {
   key: string
 }
 
+/** What the catalogue knows about a table beyond its columns. */
+export interface TableDetails {
+  table: string
+  /** The server's estimate, not a count. */
+  rows?: number
+  bytes?: number
+  indexes: string[]
+  constraints: string[]
+}
+
 export interface QueryRequest {
   sql: string
   executionId?: string
@@ -58,6 +68,7 @@ export interface DatabaseDriver<Config = any> {
   listNamespaces(): Promise<string[]>
   listTables(namespace: string): Promise<TableInfo[]>
   listColumns(namespace: string, table: string): Promise<ColumnInfo[]>
+  describeTables(namespace: string): Promise<TableDetails[]>
   executeQuery(request: QueryRequest): Promise<QueryResult>
   cancelQuery(executionId: string): Promise<void>
   beginTransaction(): Promise<void>

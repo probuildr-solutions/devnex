@@ -1,7 +1,7 @@
 // MySQL implementation of the relational DatabaseDriver contract.
 import { randomUUID } from 'node:crypto'
 import type {
-  ColumnInfo, DatabaseDriver, QueryRequest, QueryResult, ResultSet, TableInfo,
+  ColumnInfo, DatabaseDriver, QueryRequest, QueryResult, ResultSet, TableDetails, TableInfo,
 } from '../../../packages/contracts/driver.ts'
 import { MySqlConnection, type MySqlConfig } from './connection.ts'
 import { MySqlError } from './protocol.ts'
@@ -87,6 +87,51 @@ export class MySqlDriver implements DatabaseDriver {
         `WHERE TABLE_SCHEMA = ${literal(database)} AND TABLE_NAME = ${literal(table)} ORDER BY ORDINAL_POSITION`,
     )
     return rows.map((r) => ({ name: String(r[0]), type: String(r[1]), nullable: r[2] === 'YES', key: String(r[3]) }))
+  }
+
+  async describeTables(database: string): Promise<TableDetails[]> {
+    const where = `WHERE TABLE_SCHEMA = ${literal(database)}`
+    const found = new Map<string, TableDetails>()
+    const of = (name: unknown) => {
+      const table = String(name)
+      if (!found.has(table)) found.set(table, { table, indexes: [], constraints: [] })
+      return found.get(table)!
+    }
+    const estimate = (value: Cell | undefined) => (value === null || Number(value) < 0 ? undefined : Number(value))
+    for (const [name, rows, bytes] of await this.rows(
+      `SELECT TABLE_NAME, TABLE_ROWS, DATA_LENGTH + INDEX_LENGTH FROM information_schema.TABLES ${where} AND TABLE_TYPE = 'BASE TABLE'`,
+    )) Object.assign(of(name), { rows: estimate(rows), bytes: estimate(bytes) })
+
+    const indexes = new Map<string, { table: unknown; head: string; columns: string[] }>()
+    for (const [table, index, nonUnique, type, column, prefix] of await this.rows(
+      'SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, INDEX_TYPE, COLUMN_NAME, SUB_PART FROM information_schema.STATISTICS ' +
+        `${where} ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX`,
+    )) {
+      const key = JSON.stringify([table, index])
+      if (!indexes.has(key)) {
+        const kind = index === 'PRIMARY' ? 'primary key' : Number(nonUnique) ? 'index' : 'unique index'
+        indexes.set(key, { table, head: `${kind} ${index} using ${type}`, columns: [] })
+      }
+      indexes.get(key)!.columns.push(`${column ?? '(expression)'}${prefix === null ? '' : `(${prefix})`}`)
+    }
+    for (const { table, head, columns } of indexes.values()) of(table).indexes.push(`${head} (${columns.join(', ')})`)
+
+    const keys = new Map<string, { table: unknown; name: unknown; target: string; from: unknown[]; to: unknown[] }>()
+    for (const [table, name, column, schema, other, otherColumn] of await this.rows(
+      'SELECT TABLE_NAME, CONSTRAINT_NAME, COLUMN_NAME, REFERENCED_TABLE_SCHEMA, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME ' +
+        `FROM information_schema.KEY_COLUMN_USAGE ${where} AND REFERENCED_TABLE_NAME IS NOT NULL ` +
+        'ORDER BY TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION',
+    )) {
+      const key = JSON.stringify([table, name])
+      const target = schema === database ? String(other) : `${schema}.${other}`
+      if (!keys.has(key)) keys.set(key, { table, name, target, from: [], to: [] })
+      keys.get(key)!.from.push(column)
+      keys.get(key)!.to.push(otherColumn)
+    }
+    for (const k of keys.values()) {
+      of(k.table).constraints.push(`foreign key ${k.name} (${k.from.join(', ')}) references ${k.target} (${k.to.join(', ')})`)
+    }
+    return [...found.values()]
   }
 
   listNamespaces(): Promise<string[]> {
