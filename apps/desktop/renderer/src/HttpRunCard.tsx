@@ -20,11 +20,12 @@ const SHOWN = 200_000
 const size = (bytes: number) =>
   bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
 
-export function HttpRunCard({ run, onReuse, onDismiss, onCancel }: {
+export function HttpRunCard({ run, onReuse, onDismiss, onCancel, onDebug }: {
   run: HttpRun
   onReuse(request: RequestSpec): void
   onDismiss(): void
   onCancel(): void
+  onDebug(): void
 }) {
   const [view, setView] = useState<'body' | 'headers'>('body')
   const [raw, setRaw] = useState(false)
@@ -59,6 +60,7 @@ export function HttpRunCard({ run, onReuse, onDismiss, onCancel }: {
         )}
         <span className="flex-1" />
         {run.status === 'running' && <button className="btn" onClick={onCancel}>■ Cancel</button>}
+        {run.status !== 'running' && <button className="ghost text-accent" onClick={onDebug}>✦ Debug with AI</button>}
         <button className="ghost" onClick={() => onReuse(run.request)}>Reuse</button>
         {run.status !== 'running' && (
           <>

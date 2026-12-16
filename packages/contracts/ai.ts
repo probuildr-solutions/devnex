@@ -1,5 +1,6 @@
 // AI assistance contracts. API keys go in; they never come back out.
 import { z } from 'zod'
+import { RequestSpec } from './http.ts'
 
 const Id = z.uuid()
 const Name = z.string().min(1).max(256)
@@ -42,6 +43,28 @@ export const AiPrepareInput = z.strictObject({
   schema: z.strictObject({ connectionId: Id, database: Name }).optional(),
 })
 export type AiPrepareInput = z.input<typeof AiPrepareInput>
+
+export const AiPrepareApiInput = z.strictObject({
+  requestId: Id,
+  question: z.string().max(4000),
+  includeBodies: z.boolean(),
+  request: RequestSpec,
+  response: z
+    .strictObject({
+      status: z.number().int(),
+      statusText: z.string().max(256),
+      headers: z.array(z.tuple([z.string().max(1024), z.string().max(65_536)])).max(500),
+      body: z.string().max(1_000_000).nullable(),
+      truncated: z.boolean(),
+      durationMs: z.number(),
+      redirects: z.number().int(),
+    })
+    .optional(),
+  error: z.string().max(4000).optional(),
+})
+export type AiPrepareApiInput = z.input<typeof AiPrepareApiInput>
+/** The same, with defaults filled in. */
+export type AiApiExchange = z.output<typeof AiPrepareApiInput>
 
 /** Exactly what will leave the computer if the user sends it. */
 export interface AiPreview {

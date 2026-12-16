@@ -6,7 +6,7 @@ import type {
 import type {
   ChmodInput, Listing, PathInput, RemoveInput, RenameInput, Server, ServerInput, StartTunnelInput, Tunnel, TunnelInput, ShellAck, ShellData, ShellInput, ShellSize,
 } from './ssh.ts'
-import type { AiAnswer, AiPrepareInput, AiPreview, AiSettings, AiSettingsInput } from './ai.ts'
+import type { AiAnswer, AiPrepareApiInput, AiPrepareInput, AiPreview, AiSettings, AiSettingsInput } from './ai.ts'
 import type { ExportInput, ImportInput, ScriptInput } from './data.ts'
 import type { ColumnInfo, ConnectionStatus, QueryResult, TableInfo } from './driver.ts'
 
@@ -83,6 +83,7 @@ export interface DevNexApi {
   deleteAiSettings(): Promise<void>
   /** Builds a request and returns it for review; nothing is sent until askAi. */
   prepareAi(input: AiPrepareInput): Promise<AiPreview>
+  prepareApiAi(input: AiPrepareApiInput): Promise<AiPreview>
   askAi(requestId: string): Promise<AiAnswer>
   cancelAi(requestId: string): Promise<void>
 
@@ -134,7 +135,7 @@ export const DATA_EVENTS = 'devnex:data-events'
 export const CHANNELS: (keyof DevNexApi)[] = [
   'listProfiles', 'saveProfile', 'deleteProfile', 'testProfile', 'connect', 'disconnect',
   'databases', 'tables', 'columns', 'query', 'cancel', 'transaction', 'history', 'exportData', 'importData', 'runSqlFile', 'cancelJob',
-  'getAiSettings', 'saveAiSettings', 'deleteAiSettings', 'prepareAi', 'askAi', 'cancelAi',
+  'getAiSettings', 'saveAiSettings', 'deleteAiSettings', 'prepareAi', 'prepareApiAi', 'askAi', 'cancelAi',
   'sendHttp', 'cancelHttp', 'openSocket', 'sendSocket', 'closeSocket', 'listRequests', 'saveRequest', 'deleteRequest',
   'listEnvironments', 'saveEnvironment', 'deleteEnvironment', 'httpHistory',
   'listServers', 'saveServer', 'deleteServer', 'forgetHostKey', 'chooseKeyFile',

@@ -77,6 +77,12 @@ export function resolve(request: RequestSpec, lookup: (name: string) => string |
   return wire
 }
 
+/** Every secret variable of every environment. */
+export function secretValues(environments: JsonStore<Environment[]>, vault: Vault): string[] {
+  return environments.get().flatMap((e) =>
+    e.variables.filter((v) => v.secret).flatMap((v) => vault.get(secretKey(e.id, v.name)) ?? []))
+}
+
 export function createApiServices({ requests, environments, httpHistory, vault, http }: ApiDeps): ApiMethods {
   const environment = (id: string): Environment => {
     const found = environments.get().find((e) => e.id === id)

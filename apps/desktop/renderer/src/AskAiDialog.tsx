@@ -78,22 +78,29 @@ export function AskAiDialog({ asking, onClose, onSetup, onSend }: {
             </div>
           </form>
         ) : (
-          <>
-            <p className="m-0 text-xs">
-              This goes to <strong>{review.preview.destination}</strong> (model {review.preview.model})
-              {review.preview.tables > 0 && `, with the structure of ${review.preview.tables} table(s)`}
-              {review.preview.omittedTables > 0 && <span className="text-warn">; {review.preview.omittedTables} left out to limit the size</span>}.
-              Statements and error messages can contain data values: check before sending.
-            </p>
-            <pre data-preview className="m-0 min-h-0 flex-1 select-text overflow-auto whitespace-pre-wrap rounded-xl border border-line p-3 font-mono text-[11px]">{review.preview.message}</pre>
-            <div className="flex justify-end gap-2">
-              <button type="button" className="btn" onClick={() => setReview(undefined)}>Back</button>
-              <button autoFocus type="button" className="btn btn-primary" onClick={() => onSend(review.requestId, question.trim() || AI_TASKS[task], review.preview)}>Send</button>
-            </div>
-          </>
+          <AiReview preview={review.preview} onBack={() => setReview(undefined)} onSend={() => onSend(review.requestId, question.trim() || AI_TASKS[task], review.preview)} />
         )}
         {error && <p role="alert" className="text-danger">{error}</p>}
       </div>
     </div>
+  )
+}
+
+/** What will leave the computer, shown before it does. */
+export function AiReview({ preview, onBack, onSend }: { preview: AiPreview; onBack(): void; onSend(): void }) {
+  return (
+    <>
+      <p className="m-0 text-xs">
+        This goes to <strong>{preview.destination}</strong> (model {preview.model})
+        {preview.tables > 0 && `, with the structure of ${preview.tables} table(s)`}
+        {preview.omittedTables > 0 && <span className="text-warn">; {preview.omittedTables} left out to limit the size</span>}.
+        It can contain data values that were not masked: check before sending.
+      </p>
+      <pre data-preview className="m-0 min-h-0 flex-1 select-text overflow-auto whitespace-pre-wrap break-all rounded-xl border border-line p-3 font-mono text-[11px]">{preview.message}</pre>
+      <div className="flex justify-end gap-2">
+        <button type="button" className="btn" onClick={onBack}>Back</button>
+        <button autoFocus type="button" className="btn btn-primary" onClick={onSend}>Send</button>
+      </div>
+    </>
   )
 }

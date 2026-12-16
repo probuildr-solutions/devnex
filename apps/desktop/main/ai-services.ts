@@ -1,10 +1,11 @@
 // AI provider setup and SQL assistance. Only what the user was shown is ever sent.
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { AiPrepareInput, AiSettingsInput, type AiPreview, type AiSettings } from '../../../packages/contracts/ai.ts'
+import { AiPrepareApiInput, AiPrepareInput, AiSettingsInput, type AiPreview, type AiSettings } from '../../../packages/contracts/ai.ts'
 import type { ColumnInfo, TableInfo } from '../../../packages/contracts/driver.ts'
 import type { HttpResponseData } from '../../../packages/contracts/http.ts'
 import type { DevNexApi } from '../../../packages/contracts/ipc.ts'
+import { buildApiPrompt } from '../../../packages/ai/api-prompt.ts'
 import { buildRequest, checkBaseUrl, readAnswer } from '../../../packages/ai/providers.ts'
 import { buildPrompt, type TableSchema } from '../../../packages/ai/prompt.ts'
 import type { JsonStore } from '../../../packages/core/profile-store.ts'
@@ -16,19 +17,21 @@ export interface AiDeps {
   settings: JsonStore<StoredAi | null>
   vault: Vault
   http: { call<T>(method: string, params: unknown): Promise<T> }
+  /** Every stored environment secret, so it can be removed from what is sent. */
+  secrets(): string[]
   database: {
     tables(ref: { connectionId: string; database: string }): Promise<unknown>
     columns(ref: { connectionId: string; database: string; table: string }): Promise<unknown>
   }
 }
 
-type AiMethods = Pick<DevNexApi, 'getAiSettings' | 'saveAiSettings' | 'deleteAiSettings' | 'prepareAi' | 'askAi' | 'cancelAi'>
+type AiMethods = Pick<DevNexApi, 'getAiSettings' | 'saveAiSettings' | 'deleteAiSettings' | 'prepareAi' | 'prepareApiAi' | 'askAi' | 'cancelAi'>
 
 const MAX_TABLES = 60
 const MAX_SCHEMA_CHARS = 60_000
 const MAX_PREPARED = 5
 
-export function createAiServices({ settings, vault, http, database }: AiDeps): AiMethods {
+export function createAiServices({ settings, vault, http, database, secrets }: AiDeps): AiMethods {
   const keyName = (s: StoredAi) => `ai:${s.id}`
   const prepared = new Map<string, AiPreview & { settingsId: string; baseUrl: string }>()
   const view = (s: StoredAi): AiSettings => ({
@@ -56,7 +59,21 @@ export function createAiServices({ settings, vault, http, database }: AiDeps): A
     return { tables, omitted: all.length - tables.length }
   }
 
+  /** Keeps what was shown, so that exactly it is what gets sent. */
+  const hold = (requestId: string, s: StoredAi, system: string, message: string, tables = 0, omittedTables = 0): AiPreview => {
+    const preview: AiPreview = { destination: new URL(s.baseUrl).host, model: s.model, system, message, tables, omittedTables }
+    prepared.set(requestId, { ...preview, settingsId: s.id, baseUrl: s.baseUrl })
+    while (prepared.size > MAX_PREPARED) prepared.delete(prepared.keys().next().value!)
+    return preview
+  }
+
   return {
+    async prepareApiAi(input) {
+      const { requestId, ...exchange } = AiPrepareApiInput.parse(input)
+      const s = current()
+      const { system, message } = buildApiPrompt(exchange, secrets())
+      return hold(requestId, s, system, message)
+    },
     async getAiSettings() {
       const s = settings.get()
       return s ? view(s) : null
@@ -87,13 +104,7 @@ export function createAiServices({ settings, vault, http, database }: AiDeps): A
       const found = schema && (await readSchema(schema, `${request.question} ${request.sql ?? ''} ${request.error ?? ''}`))
       const { system, message } = buildPrompt({ ...request, namespace: schema?.database, tables: found?.tables })
       if (!message) throw new Error('Describe what you need, or put a statement in the editor')
-      const preview: AiPreview = {
-        destination: new URL(s.baseUrl).host, model: s.model, system, message,
-        tables: found?.tables.length ?? 0, omittedTables: found?.omitted ?? 0,
-      }
-      prepared.set(requestId, { ...preview, settingsId: s.id, baseUrl: s.baseUrl })
-      while (prepared.size > MAX_PREPARED) prepared.delete(prepared.keys().next().value!)
-      return preview
+      return hold(requestId, s, system, message, found?.tables.length, found?.omitted)
     },
     async askAi(raw) {
       const requestId = z.uuid().parse(raw)

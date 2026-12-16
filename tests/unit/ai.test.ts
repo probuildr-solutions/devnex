@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createAiServices, type StoredAi } from '../../apps/desktop/main/ai-services.ts'
 import { send } from '../../native/protocol-engines/http/client.ts'
+import { buildApiPrompt } from '../../packages/ai/api-prompt.ts'
 import { buildPrompt } from '../../packages/ai/prompt.ts'
 import { buildRequest, checkBaseUrl, readAnswer } from '../../packages/ai/providers.ts'
 import type { HttpResponseData } from '../../packages/contracts/http.ts'
@@ -90,6 +91,7 @@ describe('AI services against a local provider', () => {
       settings: new JsonStore<StoredAi | null>(join(dir, `${crypto.randomUUID()}.json`), null),
       vault: { set: (k, v) => void secrets.set(k, v), get: (k) => secrets.get(k) ?? null, delete: (k) => void secrets.delete(k) },
       http: { call: async <T>(_: string, { request }: any) => (await send({ ...request, body: Buffer.from(request.body) })) as T },
+      secrets: () => [],
       database: {
         tables: async () => [{ name: 'other', type: 'table' }, { name: 'orders', type: 'table' }],
         columns: async () => [{ name: 'id', type: 'int', nullable: false, key: 'PRI' }],
@@ -127,5 +129,45 @@ describe('AI services against a local provider', () => {
     expect(moved.hasKey).toBe(false)
     expect(secrets.size).toBe(0)
     await expect(services.askAi(input.requestId)).rejects.toThrow('Review the request again')
+  })
+})
+
+describe('API debugging prompt', () => {
+  const exchange = (includeBodies: boolean) => ({
+    includeBodies,
+    question: 'why 401?',
+    request: {
+      method: 'POST' as const,
+      url: 'https://user:pw@api.example.com/{{version}}/login?api_key=k-12345&page=2&token={{t}}',
+      headers: [['Authorization', 'Bearer literal-token-value'], ['X-Api-Key', '{{key}}'], ['Accept', 'application/json']] as [string, string][],
+      auth: { type: 'basic' as const, username: 'me', password: 'hunter22' },
+      body: '{"password":"hunter22","name":"Ada","client_secret": "abc","pin":1,"api_key":98765}',
+      bodyType: 'json' as const,
+      followRedirects: true,
+      verifyTls: true,
+    },
+    response: {
+      status: 401, statusText: 'Unauthorized', durationMs: 12.4, redirects: 0, truncated: false,
+      headers: [['Set-Cookie', 'sid=abcdef'], ['Location', '/next?code=xyz789'], ['X-Echo', 'the value is env-secret-value']] as [string, string][],
+      body: 'echo env-secret-value and eyJhbGci.eyJzdWIi.sig-part access_token=zzz999&ok=1 {"refresh_token":"cut-off-val',
+    },
+  })
+
+  it('masks credentials wherever they turn up', () => {
+    for (const bodies of [true, false]) {
+      const { message } = buildApiPrompt(exchange(bodies), ['env-secret-value'])
+      for (const secret of ['user:pw', 'k-12345', 'literal-token-value', 'hunter22', '"abc"', '98765', 'abcdef', 'xyz789', 'env-secret-value', 'eyJhbGci', 'zzz999', 'cut-off-val']) {
+        expect(message, secret).not.toContain(secret)
+      }
+      expect(message).toContain('page=2&token={{t}}')
+      expect(message).toContain('X-Api-Key: {{key}}')
+      expect(message).toContain('401 Unauthorized')
+    }
+  })
+
+  it('leaves bodies out unless asked', () => {
+    expect(buildApiPrompt(exchange(false), []).message).not.toContain('Ada')
+    expect(buildApiPrompt(exchange(false), []).message).toContain('(body not included)')
+    expect(buildApiPrompt(exchange(true), []).message).toContain('"name":"Ada"')
   })
 })

@@ -9,8 +9,19 @@ import { join } from 'node:path'
 import { echo, fakeWebSocketServer } from '../tests/unit/fake-websocket.mts'
 
 const SECRET = 'e2e-secret-token'
+const asked = []
 const api = http.createServer((req, res) => {
   if (req.url === '/slow') return
+  // A stand-in for an AI provider, so no real service is called.
+  if (req.url === '/v1/messages') {
+    let body = ''
+    req.on('data', (d) => (body += d))
+    req.on('end', () => {
+      asked.push(JSON.parse(body))
+      res.end(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'The request looks fine.' }] }))
+    })
+    return
+  }
   const ok = req.headers.authorization === `Bearer ${SECRET}`
   res.writeHead(ok ? 200 : 401, { 'content-type': 'application/json' })
   res.end(JSON.stringify({ path: req.url, authorised: ok }))
@@ -138,6 +149,20 @@ try {
   await click('article button', 'Disconnect')
   await until('socket closes', `${card(2)}.querySelector('[data-status]').textContent === 'Closed 1000'`)
 
+  await evaluate(`window.devnex.saveAiSettings({ kind: 'anthropic', baseUrl: 'http://${base}', model: 'claude-opus-5-5', apiKey: 'e2e-test-key' })`)
+  await evaluate(`[...${card(0)}.querySelectorAll('button')].find((b) => b.textContent.includes('Debug with AI')).click()`)
+  await until('debug dialog opens', `!!document.querySelector('[role=dialog][aria-label="Debug with AI"]')`)
+  await evaluate(`document.querySelector('[role=dialog] input[type=checkbox]').click()`)
+  await click('[role=dialog] button', 'Review')
+  await until('exchange is shown before sending', `document.querySelector('[data-preview]')?.textContent.includes('200 OK')`)
+  const shown = await evaluate(`document.querySelector('[data-preview]').textContent`)
+  if (asked.length || shown.includes(SECRET) || !shown.includes('"authorised":true')) throw new Error('Unexpected preview: ' + shown)
+  await screenshot('api-debug')
+  await click('[role=dialog] button', 'Send')
+  await until('advice arrives', `[...document.querySelectorAll('[data-answer]')].some((a) => a.textContent.includes('looks fine'))`)
+  if (asked[0].messages[0].content !== shown) throw new Error('What was sent differs from what was shown')
+  console.log('ok  only the reviewed, masked text was sent')
+
   const stored = readdirSync(userData).filter((f) => f.endsWith('.json'))
     .map((f) => readFileSync(join(userData, f), 'utf8')).join()
   if (!stored.includes('{{token}}') || stored.includes(SECRET)) throw new Error('Secret handling on disk is wrong')
@@ -153,6 +178,7 @@ try {
 } finally {
   // Secrets live in the OS store, not the temporary directory: always remove them.
   if (socket?.readyState === WebSocket.OPEN) {
+    await evaluate('window.devnex.deleteAiSettings()').catch(() => {})
     await evaluate('window.devnex.listEnvironments().then((all) => Promise.all(all.map((e) => window.devnex.deleteEnvironment(e.id))))').catch(() => {})
   }
   socket?.close()

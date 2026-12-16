@@ -6,7 +6,7 @@ import { JsonStore } from '../../../packages/core/profile-store.ts'
 import { CipherVault, WindowsVault, type Vault } from '../../../packages/core/vault.ts'
 import type { Environment, HttpHistoryEntry, SavedRequest } from '../../../packages/contracts/http.ts'
 import type { DevNexApi } from '../../../packages/contracts/ipc.ts'
-import { createApiServices } from './api-services.ts'
+import { createApiServices, secretValues } from './api-services.ts'
 import { HostClient } from './host-client.ts'
 import { createSshServices } from './ssh-services.ts'
 import type { Server, Tunnel } from '../../../packages/contracts/ssh.ts'
@@ -126,11 +126,12 @@ function start(): void {
     },
   })
 
+  const environments = new JsonStore<Environment[]>(join(userData, 'environments.json'), [])
   const services: DevNexApi = {
     ...database,
     ...createApiServices({
       requests: new JsonStore<SavedRequest[]>(join(userData, 'requests.json'), []),
-      environments: new JsonStore<Environment[]>(join(userData, 'environments.json'), []),
+      environments,
       httpHistory: new JsonStore<HttpHistoryEntry[]>(join(userData, 'http-history.json'), []),
       vault,
       http,
@@ -141,6 +142,7 @@ function start(): void {
       vault,
       http,
       database,
+      secrets: () => secretValues(environments, vault),
     }),
     ...createDataServices({
       profile,

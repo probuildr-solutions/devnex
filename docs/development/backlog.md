@@ -36,7 +36,7 @@
 
 1. Verify password saving on macOS and Linux, and run the UI test in CI
 2. API Studio: the rest of [the list](../api-studio/overview.md) (import/export, assertions, more auth)
-3. AI assistance for API debugging, schema analysis and follow-up questions
+3. AI schema analysis, follow-up questions and WebSocket debugging
 4. Prepared statements, editable results, schema-aware completion
 5. Application shell: settings, notifications, resizable Atlas
 6. Signing, installers, icon and updates

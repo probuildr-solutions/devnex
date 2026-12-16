@@ -32,6 +32,22 @@ The request is shown in full and leaves the computer only when you press **Send*
 Table contents are never read for this. Statements and error messages can contain data values. String
 literals are masked when the text mentions `PASSWORD` or `IDENTIFIED`; nothing else is masked.
 
+## Debugging an API call
+
+**✦ Debug with AI** on a response or failed request. It sends the method, URL as written (with
+`{{variables}}` unfilled), header names and values, status, timing and any error. Bodies are included
+only if you tick the box, cut to 8,000 characters each.
+
+Before it is shown to you, the text is masked:
+
+- headers, query parameters, and JSON or form fields with credential-like names (token, password,
+  cookie, API key and similar); a value that is only a variable is kept
+- every stored secret variable, plain, URL-encoded, JSON-escaped or base64
+- bearer and basic values and JSON web tokens anywhere in the text
+
+Masking works by name and pattern, so it can miss a secret in an unexpected place, such as a path
+segment or an oddly named field. Read the preview.
+
 ## How it connects
 
 DevNex calls the provider's HTTP API with its own HTTP engine; no vendor SDK is used. For the Claude
@@ -40,5 +56,5 @@ provider (server-side fallback). Redirects are not followed.
 
 ## Not yet
 
-Streaming answers, follow-up questions, execution plans, schema analysis, and assistance outside the
-database studio.
+Streaming answers, follow-up questions, execution plans, schema analysis, WebSocket sessions, SSH and
+other parts of the app.

@@ -10,6 +10,7 @@ import { api } from './api.ts'
 import { AskAiDialog, type Asking, type AiTask } from './AskAiDialog.tsx'
 import { ApiAtlas } from './ApiAtlas.tsx'
 import { Atlas } from './Atlas.tsx'
+import { DebugApiDialog } from './DebugApiDialog.tsx'
 import { CommandPalette, type Command } from './CommandPalette.tsx'
 import { ConnectionDialog } from './ConnectionDialog.tsx'
 import { ENGINES } from './engines.ts'
@@ -53,6 +54,7 @@ export function App() {
   const [tunnelDialog, setTunnelDialog] = useState(false)
   const [asking, setAsking] = useState<Asking>()
   const [aiSetup, setAiSetup] = useState(false)
+  const [debugging, setDebugging] = useState<HttpRun>()
   /** Set while choosing how an import should treat failures; no table means a SQL file. */
   const [importing, setImporting] = useState<{ table?: string }>()
   const [serverDialog, setServerDialog] = useState<{ server?: Server }>()
@@ -216,8 +218,15 @@ export function App() {
       })
     })
 
+  const debugApi = (target: HttpRun) =>
+    attempt('AI', async () => {
+      if (await api.getAiSettings()) setDebugging(target)
+      else setAiSetup(true)
+    })
+
   const sendAi = async (id: string, title: string, preview: AiPreview) => {
     setAsking(undefined)
+    setDebugging(undefined)
     addRun({ kind: 'ai', id, title, model: preview.model, hue: hueFor('ai'), startedAt: Date.now(), status: 'running' })
     try {
       const answer = await api.askAi(id)
@@ -431,7 +440,7 @@ export function App() {
                 ) : r.kind === 'ws' ? (
                   <SocketCard run={r} onSend={(data) => apiStudio.sendMessage(r.id, data)} onClose={() => apiStudio.disconnect(r.id)} onReuse={(request) => { setStudio('api'); apiStudio.reuse(request) }} onDismiss={() => dropRun(r.id)} />
                 ) : r.kind === 'http' ? (
-                  <HttpRunCard run={r} onReuse={(request) => { setStudio('api'); apiStudio.reuse(request) }} onCancel={() => apiStudio.cancel(r.id)} onDismiss={() => dropRun(r.id)} />
+                  <HttpRunCard run={r} onReuse={(request) => { setStudio('api'); apiStudio.reuse(request) }} onCancel={() => apiStudio.cancel(r.id)} onDebug={() => void debugApi(r)} onDismiss={() => dropRun(r.id)} />
                 ) : (
                   <RunCard run={r} onReuse={(sql) => { setStudio('data'); load(sql) }} onCancel={() => void cancel(r)} onDismiss={() => dropRun(r.id)} onFix={() => void askAi('fix', r)} onExport={connected[r.connectionId] ? () => void transfers.exportQuery(r, r.sql) : undefined} />
                 )}
@@ -511,6 +520,14 @@ export function App() {
           asking={asking}
           onClose={() => setAsking(undefined)}
           onSetup={() => { setAsking(undefined); setAiSetup(true) }}
+          onSend={(id, title, preview) => void sendAi(id, title, preview)}
+        />
+      )}
+      {debugging && (
+        <DebugApiDialog
+          run={debugging}
+          onClose={() => setDebugging(undefined)}
+          onSetup={() => { setDebugging(undefined); setAiSetup(true) }}
           onSend={(id, title, preview) => void sendAi(id, title, preview)}
         />
       )}
