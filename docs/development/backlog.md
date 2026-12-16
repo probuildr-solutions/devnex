@@ -10,11 +10,11 @@
 | In-house driver (MySQL) | Done, see driver limits |
 | Secure credential storage | Done; verified on Windows only |
 | Automated tests | Done |
-| Cross-platform build validation | CI written, not yet run; Windows verified locally |
+| Cross-platform build validation | Done: CI builds, tests and starts the app on Windows, Linux and macOS |
 
 ## Remaining MVP (plan section 11.1), in suggested order
 
-1. Run CI on all three systems and fix what it finds
+1. Verify password saving on macOS and Linux, and run the UI test in CI
 2. PostgreSQL driver on the same contract
 3. API Studio: in-house HTTP/1.1 engine, then requests, collections, environments
 4. API Studio: WebSocket

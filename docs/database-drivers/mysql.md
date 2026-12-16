@@ -31,5 +31,5 @@ Contract: `packages/contracts/driver.ts`. Code: `native/database-drivers/mysql`.
 
 ## Tested against
 
-The integration suite has been run against the `mysql:latest` Docker image (server 26.10.0).
-CI is set up to add 8.0 and 8.4; MariaDB is untested.
+CI runs the integration suite against the `mysql:8.0`, `mysql:8.4` and `mysql:latest` Docker images.
+MariaDB is untested.
