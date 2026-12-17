@@ -25,7 +25,7 @@ describe('providers', () => {
 
   it('asks Claude for fallbacks only where they exist', () => {
     const build = (model: string, baseUrl = 'https://api.anthropic.com') =>
-      buildRequest({ kind: 'anthropic', baseUrl, model }, 'k', 's', 'm')
+      buildRequest({ kind: 'anthropic', baseUrl, model }, 'k', 's', [{ role: 'user', content: 'm' }])
     const current = build('claude-opus-5-5')
     expect(current.url).toBe('https://api.anthropic.com/v1/messages')
     expect(current.headers).toContainEqual(['anthropic-beta', 'server-side-fallback-2026-07-01'])
@@ -130,6 +130,49 @@ describe('AI services against a local provider', () => {
     expect(preview.message).toContain('table orders (about 1200 rows, 4 KB)\n  columns: id int primary key not null\n  index: primary key PRIMARY (id)')
     expect(preview.message).toContain('constraint: foreign key f (id) references other (id)')
     expect(preview.message).toContain('Look especially at:\nthe orders table')
+  })
+
+  it('continues a conversation, sending it whole and showing all of it first', async () => {
+    const { services } = setup()
+    await services.saveAiSettings({ kind: 'openai', baseUrl: base, model: 'local', apiKey: 'test-key' })
+    const first = request()
+    await services.prepareAi(first)
+    const before = seen.length
+    await services.askAi(first.requestId)
+
+    const next = { requestId: crypto.randomUUID(), previousId: first.requestId, question: "why not an index? IDENTIFIED BY 'pw'" }
+    const preview = await services.prepareFollowUpAi(next)
+    expect(seen).toHaveLength(before + 1)
+    expect(preview.message.startsWith('New question:\nwhy not an index?')).toBe(true)
+    expect(preview.message).toContain('Earlier answer:\n```sql\nSELECT 2;')
+    expect(preview.message).not.toContain("'pw'")
+    await services.askAi(next.requestId)
+
+    const turns = seen.at(-1)!.body.messages
+    expect(turns.map((t: { role: string }) => t.role)).toEqual(['system', 'user', 'assistant', 'user'])
+    expect(turns[3].content).toContain('why not an index?')
+    expect(preview.message).toContain(turns[1].content)
+    expect(preview.message).toContain(turns[2].content)
+
+    // The follow-up can be continued in turn, once.
+    const third = { requestId: crypto.randomUUID(), previousId: next.requestId, question: 'and a unique one?' }
+    await services.prepareFollowUpAi(third)
+    await services.askAi(third.requestId)
+    expect(seen.at(-1)!.body.messages).toHaveLength(6)
+    await expect(services.askAi(third.requestId)).rejects.toThrow('Review the request again')
+  })
+
+  it('refuses a follow-up when the conversation or the provider is gone', async () => {
+    const { services } = setup()
+    await services.saveAiSettings({ kind: 'openai', baseUrl: base, model: 'local', apiKey: 'k' })
+    const ask = (previousId: string, question = 'more?') => services.prepareFollowUpAi({ requestId: crypto.randomUUID(), previousId, question })
+    await expect(ask(crypto.randomUUID())).rejects.toThrow('no longer available')
+    const first = request()
+    await services.prepareAi(first)
+    await services.askAi(first.requestId)
+    await expect(ask(first.requestId, '   ')).rejects.toThrow()
+    await services.saveAiSettings({ kind: 'openai', baseUrl: base, model: 'other', apiKey: 'k' })
+    await expect(ask(first.requestId)).rejects.toThrow('no longer available')
   })
 
   it('never carries a key to another address', async () => {

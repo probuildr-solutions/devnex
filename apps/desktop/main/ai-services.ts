@@ -1,13 +1,13 @@
 // AI provider setup and SQL assistance. Only what the user was shown is ever sent.
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { AiPrepareApiInput, AiPrepareInput, AiPrepareSchemaInput, AiSettingsInput, type AiPreview, type AiSettings } from '../../../packages/contracts/ai.ts'
+import { AiPrepareApiInput, AiPrepareFollowUpInput, AiPrepareInput, AiPrepareSchemaInput, AiSettingsInput, type AiPreview, type AiSettings } from '../../../packages/contracts/ai.ts'
 import type { ColumnInfo, TableDetails, TableInfo } from '../../../packages/contracts/driver.ts'
 import type { HttpResponseData } from '../../../packages/contracts/http.ts'
 import type { DevNexApi } from '../../../packages/contracts/ipc.ts'
 import { buildApiPrompt } from '../../../packages/ai/api-prompt.ts'
-import { buildRequest, checkBaseUrl, readAnswer } from '../../../packages/ai/providers.ts'
-import { buildPrompt, buildSchemaPrompt, type TableSchema } from '../../../packages/ai/prompt.ts'
+import { buildRequest, checkBaseUrl, readAnswer, type Turn } from '../../../packages/ai/providers.ts'
+import { buildPrompt, buildSchemaPrompt, redact, type TableSchema } from '../../../packages/ai/prompt.ts'
 import type { JsonStore } from '../../../packages/core/profile-store.ts'
 import type { Vault } from '../../../packages/core/vault.ts'
 
@@ -26,15 +26,21 @@ export interface AiDeps {
   }
 }
 
-type AiMethods = Pick<DevNexApi, 'getAiSettings' | 'saveAiSettings' | 'deleteAiSettings' | 'prepareAi' | 'prepareApiAi' | 'prepareSchemaAi' | 'askAi' | 'cancelAi'>
+type AiMethods = Pick<DevNexApi, 'getAiSettings' | 'saveAiSettings' | 'deleteAiSettings' | 'prepareAi' | 'prepareApiAi' | 'prepareSchemaAi' | 'prepareFollowUpAi' | 'askAi' | 'cancelAi'>
 
 const MAX_TABLES = 60
 const MAX_SCHEMA_CHARS = 60_000
 const MAX_PREPARED = 5
+/** Answered conversations that can still be continued. */
+const MAX_CONVERSATIONS = 10
+/** A conversation is sent whole each time, so its size is bounded. */
+const MAX_CONVERSATION_CHARS = 150_000
 
 export function createAiServices({ settings, vault, http, database, secrets }: AiDeps): AiMethods {
   const keyName = (s: StoredAi) => `ai:${s.id}`
-  const prepared = new Map<string, AiPreview & { settingsId: string; baseUrl: string }>()
+  type Held = AiPreview & { settingsId: string; baseUrl: string; turns: Turn[] }
+  const prepared = new Map<string, Held>()
+  const conversations = new Map<string, Held>()
   const view = (s: StoredAi): AiSettings => ({
     kind: s.kind, baseUrl: s.baseUrl, model: s.model, hasKey: vault.get(keyName(s)) !== null,
   })
@@ -64,14 +70,32 @@ export function createAiServices({ settings, vault, http, database, secrets }: A
   }
 
   /** Keeps what was shown, so that exactly it is what gets sent. */
-  const hold = (requestId: string, s: StoredAi, system: string, message: string, tables = 0, omittedTables = 0): AiPreview => {
+  const hold = (requestId: string, s: StoredAi, system: string, message: string, tables = 0, omittedTables = 0, turns: Turn[] = [{ role: 'user', content: message }]): AiPreview => {
     const preview: AiPreview = { destination: new URL(s.baseUrl).host, model: s.model, system, message, tables, omittedTables }
-    prepared.set(requestId, { ...preview, settingsId: s.id, baseUrl: s.baseUrl })
+    prepared.set(requestId, { ...preview, settingsId: s.id, baseUrl: s.baseUrl, turns })
     while (prepared.size > MAX_PREPARED) prepared.delete(prepared.keys().next().value!)
     return preview
   }
 
   return {
+    async prepareFollowUpAi(input) {
+      const { requestId, previousId, question } = AiPrepareFollowUpInput.parse(input)
+      const s = current()
+      const before = conversations.get(previousId)
+      if (!before) throw new Error('That conversation is no longer available. Ask the question again')
+      if (before.settingsId !== s.id || before.baseUrl !== s.baseUrl || before.model !== s.model) {
+        throw new Error('The AI provider changed since this answer. Ask the question again')
+      }
+      const asked = redact(question)
+      const turns: Turn[] = [...before.turns, { role: 'user', content: asked }]
+      if (turns.reduce((n, t) => n + t.content.length, 0) > MAX_CONVERSATION_CHARS) {
+        throw new Error('This conversation is too long to continue. Start a new question')
+      }
+      // The new text first; the rest goes again with it and is shown too.
+      const shown = ['New question:', asked, '', 'Sent again with it, from earlier in this conversation:']
+      for (const t of before.turns) shown.push('', t.role === 'user' ? 'Earlier request:' : 'Earlier answer:', t.content)
+      return hold(requestId, s, before.system, shown.join('\n'), 0, 0, turns)
+    },
     async prepareApiAi(input) {
       const { requestId, ...exchange } = AiPrepareApiInput.parse(input)
       const s = current()
@@ -102,6 +126,7 @@ export function createAiServices({ settings, vault, http, database, secrets }: A
       else if (apiKey === '') vault.delete(keyName(next))
       settings.set(next)
       prepared.clear()
+      conversations.clear()
       return view(next)
     },
     async deleteAiSettings() {
@@ -109,6 +134,7 @@ export function createAiServices({ settings, vault, http, database, secrets }: A
       if (s) vault.delete(keyName(s))
       settings.set(null)
       prepared.clear()
+      conversations.clear()
     },
     async prepareAi(input) {
       const { requestId, schema, ...request } = AiPrepareInput.parse(input)
@@ -126,9 +152,12 @@ export function createAiServices({ settings, vault, http, database, secrets }: A
         throw new Error('Review the request again before sending it')
       }
       prepared.delete(requestId)
-      const request = buildRequest(s, vault.get(keyName(s)), ready.system, ready.message)
+      const request = buildRequest(s, vault.get(keyName(s)), ready.system, ready.turns)
       const response = await http.call<HttpResponseData>('send', { executionId: requestId, request })
-      return readAnswer(s.kind, response)
+      const answer = readAnswer(s.kind, response)
+      conversations.set(requestId, { ...ready, turns: [...ready.turns, { role: 'assistant', content: answer.text }] })
+      while (conversations.size > MAX_CONVERSATIONS) conversations.delete(conversations.keys().next().value!)
+      return answer
     },
     async cancelAi(raw) {
       await http.call('cancel', { executionId: z.uuid().parse(raw) })

@@ -13,9 +13,10 @@ export interface AiRun {
   error?: string
 }
 
-export function AiCard({ run, onUse, onCancel, onDismiss }: {
+export function AiCard({ run, onUse, onFollowUp, onCancel, onDismiss }: {
   run: AiRun
   onUse(sql: string): void
+  onFollowUp(): void
   onCancel(): void
   onDismiss(): void
 }) {
@@ -37,6 +38,7 @@ export function AiCard({ run, onUse, onCancel, onDismiss }: {
             {statements.map((sql, i) => <option key={i} value={i}>{i + 1}. {sql.replace(/\s+/g, ' ').slice(0, 60)}</option>)}
           </select>
         )}
+        {run.status === 'done' && <button className="ghost text-accent" onClick={onFollowUp}>↳ Follow up</button>}
         {run.status === 'running'
           ? <button className="btn" onClick={onCancel}>■ Cancel</button>
           : <button className="ghost" title="Remove from stream" onClick={onDismiss}>✕</button>}

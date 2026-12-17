@@ -2,6 +2,12 @@
 import type { AiAnswer, AiSettings } from '../contracts/ai.ts'
 import type { HttpResponseData } from '../contracts/http.ts'
 
+/** One side of the conversation. */
+export interface Turn {
+  role: 'user' | 'assistant'
+  content: string
+}
+
 export interface ProviderRequest {
   method: 'POST'
   url: string
@@ -32,7 +38,7 @@ export function checkBaseUrl(text: string): string {
 }
 
 export function buildRequest(
-  settings: Pick<AiSettings, 'kind' | 'baseUrl' | 'model'>, key: string | null, system: string, message: string,
+  settings: Pick<AiSettings, 'kind' | 'baseUrl' | 'model'>, key: string | null, system: string, turns: Turn[],
 ): ProviderRequest {
   const headers: [string, string][] = [['content-type', 'application/json'], ['accept', 'application/json']]
   const common = { method: 'POST' as const, headers, followRedirects: false as const, timeoutMs: 300_000 }
@@ -43,13 +49,13 @@ export function buildRequest(
     if (fallback) headers.push(['anthropic-beta', 'server-side-fallback-2026-07-01'])
     const body = {
       model: settings.model, max_tokens: MAX_TOKENS, system,
-      messages: [{ role: 'user', content: message }],
+      messages: turns,
       ...(fallback && { fallbacks: 'default' }),
     }
     return { ...common, url: `${settings.baseUrl}/v1/messages`, body: JSON.stringify(body) }
   }
   if (key) headers.push(['authorization', `Bearer ${key}`])
-  const body = { model: settings.model, messages: [{ role: 'system', content: system }, { role: 'user', content: message }] }
+  const body = { model: settings.model, messages: [{ role: 'system', content: system }, ...turns] }
   return { ...common, url: `${settings.baseUrl}/chat/completions`, body: JSON.stringify(body) }
 }
 

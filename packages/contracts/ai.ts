@@ -74,6 +74,14 @@ export const AiPrepareSchemaInput = z.strictObject({
 })
 export type AiPrepareSchemaInput = z.input<typeof AiPrepareSchemaInput>
 
+export const AiPrepareFollowUpInput = z.strictObject({
+  requestId: Id,
+  /** The run whose answer this continues. */
+  previousId: Id,
+  question: z.string().trim().min(1).max(4000),
+})
+export type AiPrepareFollowUpInput = z.input<typeof AiPrepareFollowUpInput>
+
 /** Exactly what will leave the computer if the user sends it. */
 export interface AiPreview {
   destination: string

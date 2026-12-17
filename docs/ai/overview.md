@@ -32,6 +32,15 @@ The request is shown in full and leaves the computer only when you press **Send*
 Table contents are never read for this. Statements and error messages can contain data values. String
 literals are masked when the text mentions `PASSWORD` or `IDENTIFIED`; nothing else is masked.
 
+## Follow-up questions
+
+**↳ Follow up** on an answer asks about it. The provider keeps nothing between requests, so the earlier
+request and answer are sent again with your question. The preview shows the new question first, then
+everything repeated, and nothing is sent until you press **Send**. A follow-up can itself be followed up.
+
+Conversations are kept in memory for the ten most recent answers, and are dropped when the provider
+settings change or the app closes. A conversation over about 150,000 characters cannot be continued.
+
 ## Analysing a schema
 
 **✦ Analyse** in the Atlas header (or "AI: Analyse schema…") reviews the selected database or schema:
@@ -67,5 +76,5 @@ provider (server-side fallback). Redirects are not followed.
 
 ## Not yet
 
-Streaming answers, follow-up questions, execution plans, WebSocket sessions, SSH and
+Streaming answers, execution plans, WebSocket sessions, SSH and
 other parts of the app.
