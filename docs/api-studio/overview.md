@@ -10,6 +10,29 @@ Switch with **Data | API** in the header. Requests and responses are cards in th
 - **Saved requests:** listed in the Atlas, grouped by an optional collection name.
 - **History:** the last 200 requests as written, with variables unfilled.
 
+## Checks
+
+The **checks** tab takes one check per line, run on every response of that request and saved with it:
+
+```
+status == 200            status < 300
+time < 500               (milliseconds)
+header content-type contains json
+header x-request-id exists
+json $.items[0].id == 3  json $.total > 0   json $.error missing
+body contains ok         body matches "id":\s*\d+
+```
+
+Operators: `==` `!=` `contains` `matches` (regular expression) `exists` `missing` `<` `>`. The card shows
+`2/3 checks` and, for each failure, what was found. Lines that do not parse are listed under the box and
+skipped. Values are literal: `{{variables}}` are not filled in checks.
+
+## Copy as cURL
+
+**cURL** in the composer or on a card copies the request as a `curl` command for a POSIX shell.
+`{{variables}}` stay unfilled, so no secret from an environment is copied; anything typed literally
+into a token or password field is.
+
 ## WebSocket
 
 A `ws://` or `wss://` URL turns **Send** into **Connect**. The session is a card with the traffic in
@@ -25,5 +48,6 @@ Engines: [HTTP](../../native/protocol-engines/http/README.md),
 
 ## Still to do
 
-API keys as an auth type, OAuth 2, JWT tools, global variables, nested folders, assertions, scripts,
-chaining, response comparison, import/export (Postman, OpenAPI, HAR), code generation.
+API keys as an auth type, OAuth 2, JWT tools, global variables, nested folders, scripts, chaining,
+response comparison, import/export (Postman, OpenAPI, HAR, cURL), more code generation targets, and
+checks on WebSocket messages.

@@ -157,6 +157,7 @@ describe('API debugging prompt', () => {
       bodyType: 'json' as const,
       followRedirects: true,
       verifyTls: true,
+      assertions: [],
     },
     response: {
       status: 401, statusText: 'Unauthorized', durationMs: 12.4, redirects: 0, truncated: false,

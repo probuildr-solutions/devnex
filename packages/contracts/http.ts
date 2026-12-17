@@ -4,6 +4,16 @@ import { z } from 'zod'
 const Id = z.uuid()
 export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const
 
+/** A check on the response. Evaluated where the response is shown; nothing here is sent. */
+export const Assertion = z.strictObject({
+  type: z.enum(['status', 'time', 'header', 'json', 'body']),
+  /** Header name or JSON path; empty for the other types. */
+  target: z.string().max(256),
+  op: z.enum(['==', '!=', 'contains', 'matches', 'exists', 'missing', '<', '>']),
+  value: z.string().max(4096),
+})
+export type Assertion = z.output<typeof Assertion>
+
 export const RequestSpec = z.strictObject({
   method: z.enum(METHODS),
   url: z.string().min(1).max(16_384),
@@ -19,6 +29,7 @@ export const RequestSpec = z.strictObject({
     .default({ type: 'none' }),
   followRedirects: z.boolean().default(true),
   verifyTls: z.boolean().default(true),
+  assertions: z.array(Assertion).max(50).default([]),
 })
 export type RequestSpec = z.output<typeof RequestSpec>
 

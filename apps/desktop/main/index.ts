@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, session } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, safeStorage, session } from 'electron'
+import { z } from 'zod'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { CHANNELS, DATA_EVENTS, SOCKET_EVENTS, SSH_EVENTS, type HistoryEntry, type Profile, type Reply } from '../../../packages/contracts/ipc.ts'
@@ -137,6 +138,9 @@ function start(): void {
       http,
     }),
     ...remote,
+    async copyText(text) {
+      clipboard.writeText(z.string().max(1_000_000).parse(text))
+    },
     ...createAiServices({
       settings: new JsonStore<StoredAi | null>(join(userData, 'ai.json'), null),
       vault,

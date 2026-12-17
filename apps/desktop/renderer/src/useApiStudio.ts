@@ -1,6 +1,7 @@
 // State and actions for API Studio. The stream itself belongs to App and is shared with queries.
 import { useCallback, useEffect, useState } from 'react'
 import type { Environment, HttpHistoryEntry, RequestSpec, SavedRequest, SocketEvent } from '../../../../packages/contracts/http.ts'
+import { toCurl } from '../../../../packages/core/curl.ts'
 import { api } from './api.ts'
 import { emptyDraft, fromSpec, toSpec, type HttpDraft } from './http-draft.ts'
 import type { HttpRun } from './HttpRunCard.tsx'
@@ -77,6 +78,9 @@ export function useApiStudio({ say, add, update, onSocket }: {
     }
   }
 
+  const copyCurl = (request: RequestSpec) =>
+    api.copyText(toCurl(request)).then(() => say('Copied as curl. {{variables}} are not filled in.'), fail)
+
   const save = () =>
     api
       .saveRequest({ id: draft.savedId, name: draft.name, collection: draft.collection, request: toSpec(draft) })
@@ -95,7 +99,7 @@ export function useApiStudio({ say, add, update, onSocket }: {
   }
 
   return {
-    draft, socket, change, send, save, remove, requests, environments, environment, selectEnvironment, reload,
+    draft, socket, change, send, save, copyCurl, copyDraft: () => copyCurl(toSpec(draft)), remove, requests, environments, environment, selectEnvironment, reload,
     busy: !socket && sending > 0,
     history,
     closeHistory: () => setHistory(undefined),

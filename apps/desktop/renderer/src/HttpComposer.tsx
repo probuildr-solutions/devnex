@@ -1,10 +1,11 @@
 import { useState } from 'react'
+import { parse } from '../../../../packages/core/assertions.ts'
 import { METHODS } from '../../../../packages/contracts/http.ts'
 import type { HttpDraft } from './http-draft.ts'
 
-const TABS = ['headers', 'body', 'auth', 'options'] as const
+const TABS = ['headers', 'body', 'auth', 'checks', 'options'] as const
 
-export function HttpComposer({ draft, socket, busy, environment, onChange, onSend, onSave, onHistory }: {
+export function HttpComposer({ draft, socket, busy, environment, onChange, onSend, onSave, onHistory, onCopy }: {
   draft: HttpDraft
   /** A ws:// or wss:// URL: connect rather than send. */
   socket: boolean
@@ -14,12 +15,15 @@ export function HttpComposer({ draft, socket, busy, environment, onChange, onSen
   onSend(): void
   onSave(): void
   onHistory(): void
+  onCopy(): void
 }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>()
   const [naming, setNaming] = useState(false)
   const headerCount = draft.headers.split('\n').filter((l) => l.trim() && !l.trim().startsWith('#')).length
+  const checks = parse(draft.checks)
   const badge = {
     headers: headerCount || '', options: '',
+    checks: checks.assertions.length || '',
     body: draft.bodyType === 'none' ? '' : draft.bodyType,
     auth: draft.auth === 'none' ? '' : draft.auth,
   }
@@ -87,6 +91,13 @@ export function HttpComposer({ draft, socket, busy, environment, onChange, onSen
               <p className="m-0 w-full text-xs text-muted">Saved requests and history keep <code>{'{{variables}}'}</code> but blank typed-in secrets.</p>
             </div>
           )}
+          {tab === 'checks' && !socket && (
+            <div className="space-y-1">
+              <textarea aria-label="Checks" className="field h-28 resize-y font-mono text-xs" spellCheck={false} placeholder={'status == 200\nheader content-type contains json\njson $.items[0].id exists\nbody contains ok\ntime < 500'} value={draft.checks} onChange={(e) => onChange({ checks: e.target.value })} />
+              {checks.errors.map((e) => <p key={e} role="alert" className="m-0 text-xs text-danger">{e}</p>)}
+              <p className="m-0 text-xs text-muted">One check per line, run on each response. Operators: == != contains matches exists missing &lt; &gt;</p>
+            </div>
+          )}
           {tab === 'options' && (
             <div className="flex gap-4">
               {!socket && <label className="flex items-center gap-2"><input type="checkbox" checked={draft.followRedirects} onChange={(e) => onChange({ followRedirects: e.target.checked })} />Follow redirects</label>}
@@ -112,6 +123,7 @@ export function HttpComposer({ draft, socket, busy, environment, onChange, onSen
           </button>
         ))}
         <span className="flex-1 truncate text-right text-xs text-muted">{environment ? `Environment: ${environment}` : 'No environment'}</span>
+        <button className="ghost" disabled={!draft.url.trim() || socket} title="Copy the request as a curl command" onClick={onCopy}>cURL</button>
         <button className="ghost" onClick={onHistory}>History</button>
         <button className="ghost" disabled={!draft.url.trim()} onClick={() => setNaming(true)}>Save</button>
       </div>

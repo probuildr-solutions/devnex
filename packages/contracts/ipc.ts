@@ -81,6 +81,8 @@ export interface DevNexApi {
   getAiSettings(): Promise<AiSettings | null>
   saveAiSettings(input: AiSettingsInput): Promise<AiSettings>
   deleteAiSettings(): Promise<void>
+  /** Puts text on the clipboard, whether or not the window has focus. */
+  copyText(text: string): Promise<void>
   /** Builds a request and returns it for review; nothing is sent until askAi. */
   prepareAi(input: AiPrepareInput): Promise<AiPreview>
   prepareApiAi(input: AiPrepareApiInput): Promise<AiPreview>
@@ -136,7 +138,7 @@ export const DATA_EVENTS = 'devnex:data-events'
 export const CHANNELS: (keyof DevNexApi)[] = [
   'listProfiles', 'saveProfile', 'deleteProfile', 'testProfile', 'connect', 'disconnect',
   'databases', 'tables', 'columns', 'query', 'cancel', 'transaction', 'history', 'exportData', 'importData', 'runSqlFile', 'cancelJob',
-  'getAiSettings', 'saveAiSettings', 'deleteAiSettings', 'prepareAi', 'prepareApiAi', 'prepareSchemaAi', 'askAi', 'cancelAi',
+  'copyText', 'getAiSettings', 'saveAiSettings', 'deleteAiSettings', 'prepareAi', 'prepareApiAi', 'prepareSchemaAi', 'askAi', 'cancelAi',
   'sendHttp', 'cancelHttp', 'openSocket', 'sendSocket', 'closeSocket', 'listRequests', 'saveRequest', 'deleteRequest',
   'listEnvironments', 'saveEnvironment', 'deleteEnvironment', 'httpHistory',
   'listServers', 'saveServer', 'deleteServer', 'forgetHostKey', 'chooseKeyFile',
