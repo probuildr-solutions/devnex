@@ -475,7 +475,7 @@ export function App() {
                   ))}
                 </div>
               )}
-              <HttpComposer draft={apiStudio.draft} socket={apiStudio.socket} busy={apiStudio.busy} environment={apiStudio.environment?.name} onChange={apiStudio.change} onSend={() => void apiStudio.send()} onSave={() => void apiStudio.save()} onHistory={apiStudio.toggleHistory} onCopy={() => void apiStudio.copyDraft()} />
+              <HttpComposer draft={apiStudio.draft} socket={apiStudio.socket} busy={apiStudio.busy} environment={apiStudio.environment?.name} onChange={apiStudio.change} onImport={apiStudio.importCurl} onSend={() => void apiStudio.send()} onSave={() => void apiStudio.save()} onHistory={apiStudio.toggleHistory} onCopy={() => void apiStudio.copyDraft()} />
             </section>
           )}
           {studio === 'data' && (

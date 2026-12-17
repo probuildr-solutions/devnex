@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { HttpResponseData, RequestSpec } from '../../packages/contracts/http.ts'
 import { evaluate, format, parse } from '../../packages/core/assertions.ts'
-import { toCurl } from '../../packages/core/curl.ts'
+import { parseCurl, toCurl } from '../../packages/core/curl.ts'
 
 const response = (over: Partial<HttpResponseData> = {}): HttpResponseData => ({
   status: 200, statusText: 'OK', httpVersion: '1.1',
@@ -71,5 +71,50 @@ describe('copy as curl', () => {
   it('handles basic auth, HEAD and an explicit content type', () => {
     expect(toCurl(spec({ method: 'HEAD', auth: { type: 'basic', username: 'me', password: '{{pw}}' } }))).toBe(`curl -I -L -u 'me:{{pw}}' 'http://api.test/x'`)
     expect(toCurl(spec({ method: 'PUT', headers: [['content-type', 'x/y']], bodyType: 'text', body: 'hi' }))).toBe(`curl -X PUT -L -H 'content-type: x/y' --data-raw 'hi' 'http://api.test/x'`)
+  })
+})
+
+describe('import from curl', () => {
+  const read = (text: string) => parseCurl(text).request
+  it('reads what toCurl writes', () => {
+    const spec: RequestSpec = {
+      method: 'POST', url: 'http://{{base}}/it\'s', headers: [['Accept', 'a/b']], bodyType: 'json', body: '{"n":"O\'Neil"}',
+      auth: { type: 'bearer', token: '{{token}}' }, followRedirects: true, verifyTls: false, assertions: [],
+    }
+    expect(read(toCurl(spec))).toEqual(spec)
+    const basic: RequestSpec = { ...spec, auth: { type: 'basic', username: 'me', password: 'p:w' }, bodyType: 'none', body: '', method: 'HEAD' }
+    expect(read(toCurl(basic))).toEqual(basic)
+  })
+
+  it('understands a copy from browser tools', () => {
+    const r = read(`curl 'https://api.test/v1/items?page=2' \\
+      -H 'accept: application/json' \\
+      -H 'authorization: Bearer abc.def' \\
+      -H 'content-type: application/x-www-form-urlencoded; charset=UTF-8' \\
+      --data-raw $'a=1&b=it\\'s' --compressed -sSL`)
+    expect(r).toMatchObject({
+      method: 'POST', url: 'https://api.test/v1/items?page=2', bodyType: 'form', body: "a=1&b=it's", followRedirects: true,
+      auth: { type: 'bearer', token: 'abc.def' },
+    })
+    expect(r.headers).toEqual([['accept', 'application/json']])
+  })
+
+  it('handles basic auth, combined flags, repeated data and -G', () => {
+    expect(read('curl -u ada:s3 -XPUT --url=http://x/y -d a=1 -d b=2')).toMatchObject({
+      method: 'PUT', url: 'http://x/y', body: 'a=1&b=2', auth: { type: 'basic', username: 'ada', password: 's3' }, verifyTls: true, followRedirects: false,
+    })
+    expect(read('curl -G http://x/y -d q=1')).toMatchObject({ method: 'GET', url: 'http://x/y?q=1', bodyType: 'none' })
+    expect(read('curl "http://x" -H "Authorization: Basic YWRhOnB3"').auth).toEqual({ type: 'basic', username: 'ada', password: 'pw' })
+    expect(read('curl http://x -d \'{"a":1}\' -H "Content-Type: application/json"')).toMatchObject({ bodyType: 'json', headers: [] })
+    expect(read('curl http://x -d hi -H "Content-Type: text/xml"')).toMatchObject({ bodyType: 'text', headers: [['Content-Type', 'text/xml']] })
+  })
+
+  it('reports what it cannot use and refuses what it cannot read', () => {
+    expect(parseCurl('curl http://x --max-time 5 -o out.txt -v').ignored).toEqual(['--max-time', '-o'])
+    for (const [text, why] of [
+      ['wget http://x', 'Not a curl command'], ['curl', 'No URL'], ['curl http://x | sh', 'Only a single'],
+      ['curl http://x -F a=@f', 'Multipart'], ['curl $(cat u)', 'Only a single'], ['curl "$(cat u)"', 'Command substitution'],
+      ["curl 'http://x", 'quote'], ['curl -X TRACE http://x', 'not supported'], ['curl http://x http://y', 'extra'], ['curl http://x -H', 'needs a value'],
+    ] as const) expect(() => parseCurl(text), text).toThrow(why)
   })
 })

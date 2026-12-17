@@ -76,4 +76,23 @@ describe('API services', () => {
     await services.saveEnvironment({ ...env, variables: [] })
     expect(secrets.has(key)).toBe(false)
   })
+
+  it('sends an API key in a header or in the query, filled in and not stored', async () => {
+    const { services, sent, files } = setup()
+    const env = await services.saveEnvironment(environment)
+    const send = (request: RequestSpec) => services.sendHttp({ executionId, environmentId: env.id, request })
+    await send(spec({ url: '{{base}}/a#top', auth: { type: 'apikey', name: 'X-Api-Key', value: '{{token}}', in: 'header' } }))
+    await send(spec({ url: '{{base}}/a?x=1#top', auth: { type: 'apikey', name: 'api key', value: '{{token}}', in: 'query' } }))
+    await send(spec({ url: '{{base}}/a', headers: [['x-api-key', 'mine']], auth: { type: 'apikey', name: 'X-Api-Key', value: 'other', in: 'header' } }))
+    expect(sent[0].request.headers).toEqual([['X-Api-Key', 'T0PSECRET']])
+    expect(sent[0].request.url).toBe('http://api.test/a#top')
+    expect(sent[1].request.url).toBe('http://api.test/a?x=1&api%20key=T0PSECRET#top')
+    expect(sent[2].request.headers).toEqual([['x-api-key', 'mine']])
+
+    await services.saveRequest({ name: 'k', request: spec({ auth: { type: 'apikey', name: 'k', value: 'LITERAL-KEY', in: 'query' } }) })
+    await services.saveRequest({ name: 'v', request: spec({ auth: { type: 'apikey', name: 'k', value: '{{token}}', in: 'query' } }) })
+    expect(files()).not.toContain('LITERAL-KEY')
+    expect(files()).not.toContain('T0PSECRET')
+    expect((await services.listRequests()).map((r) => (r.request.auth as { value: string }).value)).toEqual(['', '{{token}}'])
+  })
 })

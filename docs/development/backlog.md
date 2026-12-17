@@ -21,6 +21,7 @@
 | --- | --- |
 | In-house HTTP/1.1 and HTTPS engine | Done, see engine limits |
 | Requests, environments, saved requests, history | Done, first version |
+| API key auth, import from cURL |  [Done, first version](../api-studio/overview.md) |
 | Response checks and Copy as cURL | [Done, first version](../api-studio/overview.md) |
 | In-house WebSocket engine and live sessions | Done, see engine limits |
 
@@ -36,7 +37,7 @@
 ## Remaining MVP (plan section 11.1), in suggested order
 
 1. Verify password saving on macOS and Linux, and run the UI test in CI
-2. API Studio: the rest of [the list](../api-studio/overview.md) (import/export, more auth, chaining)
+2. API Studio: the rest of [the list](../api-studio/overview.md) (collection import/export, OAuth 2, chaining)
 3. AI follow-up questions and WebSocket debugging
 4. Prepared statements, editable results, schema-aware completion
 5. Application shell: settings, notifications, resizable Atlas

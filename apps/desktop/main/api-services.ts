@@ -36,6 +36,7 @@ export function scrub(request: RequestSpec): RequestSpec {
     auth:
       auth.type === 'bearer' ? { ...auth, token: keep(auth.token) }
       : auth.type === 'basic' ? { ...auth, password: keep(auth.password) }
+      : auth.type === 'apikey' ? { ...auth, value: keep(auth.value) }
       : auth,
   }
 }
@@ -55,18 +56,28 @@ export function resolve(request: RequestSpec, lookup: (name: string) => string |
     .map(([n, v]) => [fill(n.trim()), fill(v)])
   const has = (name: string) => headers.some(([n]) => n.toLowerCase() === name)
   const { auth } = request
-  if (auth.type !== 'none' && !has('authorization')) {
+  if ((auth.type === 'bearer' || auth.type === 'basic') && !has('authorization')) {
     const value = auth.type === 'bearer'
       ? `Bearer ${fill(auth.token)}`
       : `Basic ${Buffer.from(`${fill(auth.username)}:${fill(auth.password)}`, 'utf8').toString('base64')}`
     headers.push(['Authorization', value])
   }
+  if (auth.type === 'apikey' && auth.in === 'header' && !has(auth.name.trim().toLowerCase())) {
+    headers.push([fill(auth.name.trim()), fill(auth.value)])
+  }
   const types = { json: 'application/json', text: 'text/plain; charset=utf-8', form: 'application/x-www-form-urlencoded' }
   if (request.bodyType !== 'none' && !has('content-type')) headers.push(['Content-Type', types[request.bodyType]])
 
+  let url = fill(request.url.trim())
+  if (auth.type === 'apikey' && auth.in === 'query') {
+    const [path = '', ...fragment] = url.split('#')
+    const pair = `${encodeURIComponent(fill(auth.name.trim()))}=${encodeURIComponent(fill(auth.value))}`
+    url = `${path}${path.includes('?') ? '&' : '?'}${pair}${fragment.length ? `#${fragment.join('#')}` : ''}`
+  }
+
   const wire = {
     method: request.method,
-    url: fill(request.url.trim()),
+    url,
     headers,
     body: request.bodyType === 'none' ? undefined : fill(request.body),
     followRedirects: request.followRedirects,

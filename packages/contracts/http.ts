@@ -25,6 +25,7 @@ export const RequestSpec = z.strictObject({
       z.strictObject({ type: z.literal('none') }),
       z.strictObject({ type: z.literal('bearer'), token: z.string().max(32_768) }),
       z.strictObject({ type: z.literal('basic'), username: z.string().max(1024), password: z.string().max(4096) }),
+      z.strictObject({ type: z.literal('apikey'), name: z.string().min(1).max(256), value: z.string().max(32_768), in: z.enum(['header', 'query']) }),
     ])
     .default({ type: 'none' }),
   followRedirects: z.boolean().default(true),

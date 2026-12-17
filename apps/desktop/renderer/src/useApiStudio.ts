@@ -1,7 +1,7 @@
 // State and actions for API Studio. The stream itself belongs to App and is shared with queries.
 import { useCallback, useEffect, useState } from 'react'
 import type { Environment, HttpHistoryEntry, RequestSpec, SavedRequest, SocketEvent } from '../../../../packages/contracts/http.ts'
-import { toCurl } from '../../../../packages/core/curl.ts'
+import { parseCurl, toCurl } from '../../../../packages/core/curl.ts'
 import { api } from './api.ts'
 import { emptyDraft, fromSpec, toSpec, type HttpDraft } from './http-draft.ts'
 import type { HttpRun } from './HttpRunCard.tsx'
@@ -57,6 +57,17 @@ export function useApiStudio({ say, add, update, onSocket }: {
 
   const change = (patch: Partial<HttpDraft>) => setDraft((d) => ({ ...d, ...patch }))
 
+  /** A pasted curl command replaces the request being edited, keeping its saved name. */
+  const importCurl = (text: string) => {
+    try {
+      const { request, ignored } = parseCurl(text)
+      setDraft((d) => ({ ...fromSpec(request), savedId: d.savedId, name: d.name, collection: d.collection }))
+      say(ignored.length ? `Imported from curl. Not used: ${ignored.join(' ')}` : 'Imported from curl')
+    } catch (e) {
+      fail(e as Error)
+    }
+  }
+
   const send = async () => {
     if (!draft.url.trim()) return
     if (socket) return connect()
@@ -99,7 +110,7 @@ export function useApiStudio({ say, add, update, onSocket }: {
   }
 
   return {
-    draft, socket, change, send, save, copyCurl, copyDraft: () => copyCurl(toSpec(draft)), remove, requests, environments, environment, selectEnvironment, reload,
+    draft, socket, change, importCurl, send, save, copyCurl, copyDraft: () => copyCurl(toSpec(draft)), remove, requests, environments, environment, selectEnvironment, reload,
     busy: !socket && sending > 0,
     history,
     closeHistory: () => setHistory(undefined),

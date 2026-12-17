@@ -3,7 +3,7 @@
 Switch with **Data | API** in the header. Requests and responses are cards in the same stream as queries.
 
 - **Composer:** method, URL, headers (one `Name: value` per line, `#` disables), body (JSON, text,
-  urlencoded form), bearer or basic auth, redirect and TLS options. Enter in the URL or Ctrl+Enter sends.
+  urlencoded form), bearer, basic or API key auth (sent as a header or a query parameter), redirect and TLS options. Enter in the URL or Ctrl+Enter sends.
 - **Environments:** named sets of variables used as `{{name}}` in the URL, headers, body and auth.
   A variable marked secret is kept in the OS credential store and is never sent back to the UI.
   Renaming a secret variable requires typing its value again.
@@ -33,6 +33,15 @@ skipped. Values are literal: `{{variables}}` are not filled in checks.
 `{{variables}}` stay unfilled, so no secret from an environment is copied; anything typed literally
 into a token or password field is.
 
+## Import from cURL
+
+Paste a `curl` command into the URL box (for example "Copy as cURL" from a browser's network tab). It
+replaces the request being edited: method, URL, headers, body, bearer or basic credentials, `-L` and
+`-k`. Options with no equivalent, such as `--max-time`, are listed after the import. Multipart forms
+(`-F`), pipes, redirects and command substitution are refused; nothing in the pasted text is ever run.
+Credentials in the pasted command land in the composer as typed, so saving the request blanks them as
+usual.
+
 ## WebSocket
 
 A `ws://` or `wss://` URL turns **Send** into **Connect**. The session is a card with the traffic in
@@ -48,6 +57,6 @@ Engines: [HTTP](../../native/protocol-engines/http/README.md),
 
 ## Still to do
 
-API keys as an auth type, OAuth 2, JWT tools, global variables, nested folders, scripts, chaining,
-response comparison, import/export (Postman, OpenAPI, HAR, cURL), more code generation targets, and
+OAuth 2, JWT tools, global variables, nested folders, scripts, chaining,
+response comparison, import/export of collections (Postman, OpenAPI, HAR), more code generation targets, and
 checks on WebSocket messages.

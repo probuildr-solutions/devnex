@@ -22,7 +22,7 @@ const api = http.createServer((req, res) => {
     })
     return
   }
-  const ok = req.headers.authorization === `Bearer ${SECRET}`
+  const ok = req.headers.authorization === `Bearer ${SECRET}` || req.headers['x-api-key'] === SECRET
   res.writeHead(ok ? 200 : 401, { 'content-type': 'application/json' })
   res.end(JSON.stringify({ path: req.url, authorised: ok }))
 })
@@ -156,6 +156,19 @@ try {
   await screenshot('api-socket')
   await click('article button', 'Disconnect')
   await until('socket closes', `${card(2)}.querySelector('[data-status]').textContent === 'Closed 1000'`)
+
+  await set('[aria-label=URL]', '{{base}}/keyed')
+  await click('[aria-label=Composer] button', 'auth')
+  await set('[aria-label=Authentication]', 'apikey')
+  await set('[aria-label="Key name"]', 'X-API-Key')
+  await set('[aria-label="Key value"]', '{{token}}')
+  await click('[aria-label=Composer] button', 'Send')
+  await until('an API key from a secret variable is accepted', `${card(3)}?.querySelector('[data-body]')?.textContent.includes('"authorised": true')`)
+
+  await set('[aria-label=URL]', "curl -X PUT http://example.test/y -H 'Authorization: Bearer pasted' -d 'a=1'")
+  await until('a pasted curl command fills the composer', `document.querySelector('[aria-label=URL]').value === 'http://example.test/y' &&
+    document.querySelector('[aria-label=Method]').value === 'PUT' && document.querySelector('[aria-label=Authentication]').value === 'bearer' &&
+    document.querySelector('[aria-label=Token]').value === 'pasted'`)
 
   await evaluate(`window.devnex.saveAiSettings({ kind: 'anthropic', baseUrl: 'http://${base}', model: 'claude-opus-5-5', apiKey: 'e2e-test-key' })`)
   await evaluate(`[...${card(0)}.querySelectorAll('button')].find((b) => b.textContent.includes('Debug with AI')).click()`)

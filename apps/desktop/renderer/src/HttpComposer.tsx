@@ -5,13 +5,15 @@ import type { HttpDraft } from './http-draft.ts'
 
 const TABS = ['headers', 'body', 'auth', 'checks', 'options'] as const
 
-export function HttpComposer({ draft, socket, busy, environment, onChange, onSend, onSave, onHistory, onCopy }: {
+export function HttpComposer({ draft, socket, busy, environment, onChange, onImport, onSend, onSave, onHistory, onCopy }: {
   draft: HttpDraft
   /** A ws:// or wss:// URL: connect rather than send. */
   socket: boolean
   busy: boolean
   environment?: string
   onChange(change: Partial<HttpDraft>): void
+  /** Called with a pasted curl command instead of changing the URL. */
+  onImport(command: string): void
   onSend(): void
   onSave(): void
   onHistory(): void
@@ -47,10 +49,10 @@ export function HttpComposer({ draft, socket, busy, environment, onChange, onSen
         <input
           aria-label="URL"
           className="field flex-1 font-mono"
-          placeholder="https://api.example.com/users, wss://… or {{base}}/users"
+          placeholder="https://api.example.com/users, wss://…, {{base}}/users or paste a curl command"
           spellCheck={false}
           value={draft.url}
-          onChange={(e) => onChange({ url: e.target.value })}
+          onChange={(e) => (/^\s*(\$\s+)?curl\s/.test(e.target.value) ? onImport(e.target.value) : onChange({ url: e.target.value }))}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) onSend() }}
         />
         <button className="btn btn-primary" disabled={busy || !draft.url.trim()} onClick={onSend}>{socket ? 'Connect' : 'Send ↑'}</button>
@@ -80,12 +82,23 @@ export function HttpComposer({ draft, socket, busy, environment, onChange, onSen
                 <option value="none">No auth</option>
                 <option value="bearer">Bearer token</option>
                 <option value="basic">Basic</option>
+                <option value="apikey">API key</option>
               </select>
               {draft.auth === 'bearer' && <input aria-label="Token" className="field flex-1 font-mono" placeholder="{{token}}" value={draft.token} onChange={(e) => onChange({ token: e.target.value })} />}
               {draft.auth === 'basic' && (
                 <>
                   <input aria-label="Username" className="field w-48" placeholder="Username" value={draft.username} onChange={(e) => onChange({ username: e.target.value })} />
                   <input aria-label="Password" className="field w-48" type="password" placeholder="Password or {{variable}}" value={draft.password} onChange={(e) => onChange({ password: e.target.value })} />
+                </>
+              )}
+              {draft.auth === 'apikey' && (
+                <>
+                  <input aria-label="Key name" className="field w-40 font-mono" placeholder="X-API-Key" value={draft.keyName} onChange={(e) => onChange({ keyName: e.target.value })} />
+                  <input aria-label="Key value" className="field flex-1 font-mono" type="password" placeholder="{{apiKey}}" value={draft.keyValue} onChange={(e) => onChange({ keyValue: e.target.value })} />
+                  <select aria-label="Send key in" className="field w-28" value={draft.keyIn} onChange={(e) => onChange({ keyIn: e.target.value as 'header' | 'query' })}>
+                    <option value="header">Header</option>
+                    <option value="query">Query</option>
+                  </select>
                 </>
               )}
               <p className="m-0 w-full text-xs text-muted">Saved requests and history keep <code>{'{{variables}}'}</code> but blank typed-in secrets.</p>

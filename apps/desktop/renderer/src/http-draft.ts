@@ -8,7 +8,10 @@ export interface HttpDraft {
   headers: string
   body: string
   bodyType: RequestSpec['bodyType']
-  auth: 'none' | 'bearer' | 'basic'
+  auth: 'none' | 'bearer' | 'basic' | 'apikey'
+  keyName: string
+  keyValue: string
+  keyIn: 'header' | 'query'
   token: string
   username: string
   password: string
@@ -24,6 +27,7 @@ export interface HttpDraft {
 
 export const emptyDraft: HttpDraft = {
   method: 'GET', url: '', headers: '', body: '', bodyType: 'none', auth: 'none', token: '', username: '', password: '',
+  keyName: '', keyValue: '', keyIn: 'header',
   followRedirects: true, verifyTls: true, checks: '', name: '', collection: '',
 }
 
@@ -40,6 +44,7 @@ export function toSpec(draft: HttpDraft): RequestSpec {
   const auth: RequestSpec['auth'] =
     draft.auth === 'bearer' ? { type: 'bearer', token: draft.token }
     : draft.auth === 'basic' ? { type: 'basic', username: draft.username, password: draft.password }
+    : draft.auth === 'apikey' ? { type: 'apikey', name: draft.keyName, value: draft.keyValue, in: draft.keyIn }
     : { type: 'none' }
   const { method, url, body, bodyType, followRedirects, verifyTls } = draft
   return { method, url, headers, body, bodyType, auth, followRedirects, verifyTls, assertions: parse(draft.checks).assertions }
@@ -58,6 +63,9 @@ export function fromSpec(spec: RequestSpec, saved?: { id: string; name: string; 
     token: auth.type === 'bearer' ? auth.token : '',
     username: auth.type === 'basic' ? auth.username : '',
     password: auth.type === 'basic' ? auth.password : '',
+    keyName: auth.type === 'apikey' ? auth.name : '',
+    keyValue: auth.type === 'apikey' ? auth.value : '',
+    keyIn: auth.type === 'apikey' ? auth.in : 'header',
     savedId: saved?.id, name: saved?.name ?? '', collection: saved?.collection ?? '',
   }
 }
