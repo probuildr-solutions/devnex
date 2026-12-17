@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createAiServices, type StoredAi } from '../../apps/desktop/main/ai-services.ts'
 import { send } from '../../native/protocol-engines/http/client.ts'
-import { buildApiPrompt } from '../../packages/ai/api-prompt.ts'
+import { buildApiPrompt, buildSocketPrompt } from '../../packages/ai/api-prompt.ts'
 import { buildPrompt } from '../../packages/ai/prompt.ts'
 import { buildRequest, checkBaseUrl, readAnswer } from '../../packages/ai/providers.ts'
 import type { HttpResponseData } from '../../packages/contracts/http.ts'
@@ -225,5 +225,40 @@ describe('API debugging prompt', () => {
     expect(buildApiPrompt(exchange(false), []).message).not.toContain('Ada')
     expect(buildApiPrompt(exchange(false), []).message).toContain('(body not included)')
     expect(buildApiPrompt(exchange(true), []).message).toContain('"name":"Ada"')
+  })
+})
+
+describe('WebSocket debugging prompt', () => {
+  const session = (includeMessages: boolean) => ({
+    includeMessages, question: 'why does it drop?',
+    request: {
+      method: 'GET' as const, url: 'wss://user:pw@feed.example.com/live?token=t-12345&room=7',
+      headers: [['Authorization', 'Bearer literal-token-value'], ['Origin', 'https://app.example.com']] as [string, string][],
+      auth: { type: 'none' as const }, body: '', bodyType: 'none' as const, followRedirects: true, verifyTls: true, assertions: [],
+    },
+    status: 'closed' as const, protocol: 'v1', closeCode: 1006, closeReason: 'gone',
+    messages: [
+      { direction: 'out' as const, kind: 'text' as const, text: '{"op":"login","password":"hunter22"}', bytes: 40, at: 1 },
+      { direction: 'in' as const, kind: 'text' as const, text: 'echo env-secret-value ok', bytes: 25, at: 2 },
+    ],
+    lost: 3,
+  })
+
+  it('summarises the session and masks credentials wherever they turn up', () => {
+    for (const messages of [true, false]) {
+      const { message } = buildSocketPrompt(session(messages), ['env-secret-value'])
+      for (const secret of ['user:pw', 't-12345', 'literal-token-value', 'hunter22', 'env-secret-value']) expect(message, secret).not.toContain(secret)
+      expect(message).toContain('room=7')
+      expect(message).toContain('closed with code 1006: gone')
+      expect(message).toContain('1 received, 1 sent, and 3 older or dropped ones not available')
+    }
+  })
+
+  it('leaves message contents out unless asked', () => {
+    expect(buildSocketPrompt(session(false), []).message).toContain('(message contents not included)')
+    expect(buildSocketPrompt(session(false), []).message).not.toContain('login')
+    const shown = buildSocketPrompt(session(true), []).message
+    expect(shown).toContain('→ {"op":"login","password":"***"}')
+    expect(shown).toContain('← echo env-secret-value ok')
   })
 })

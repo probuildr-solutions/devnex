@@ -3,11 +3,12 @@ import { useEffect, useRef, useState } from 'react'
 import type { RequestSpec } from '../../../../packages/contracts/http.ts'
 import type { SocketRun } from './socket-run.ts'
 
-export function SocketCard({ run, onSend, onClose, onReuse, onDismiss }: {
+export function SocketCard({ run, onSend, onClose, onReuse, onDebug, onDismiss }: {
   run: SocketRun
   onSend(data: string): Promise<boolean>
   onClose(): void
   onReuse(request: RequestSpec): void
+  onDebug(): void
   onDismiss(): void
 }) {
   const [text, setText] = useState('')
@@ -49,6 +50,7 @@ export function SocketCard({ run, onSend, onClose, onReuse, onDismiss }: {
         <span>· {run.messages.length + run.lost} message(s)</span>
         <span className="flex-1" />
         {live && <button className="btn" onClick={onClose}>■ Disconnect</button>}
+        <button className="ghost text-accent" onClick={onDebug}>✦ Debug with AI</button>
         <button className="ghost" onClick={() => onReuse(run.request)}>Reuse</button>
         <button className="ghost" aria-expanded={!folded} onClick={() => setFolded(!folded)}>{folded ? 'Unfold' : 'Fold'}</button>
         {!live && <button className="ghost" title="Remove from stream" onClick={onDismiss}>✕</button>}

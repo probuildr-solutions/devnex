@@ -197,6 +197,18 @@ try {
   if (roles !== 'user,assistant,user' || !again.includes(asked[1].messages[0].content)) throw new Error('Follow-up sent something else: ' + roles)
   console.log('ok  follow-up sent the shown conversation')
 
+  await evaluate(`[...${card(2)}.querySelectorAll('button')].find((b) => b.textContent.includes('Debug with AI')).click()`)
+  await until('socket debug dialog opens', `!!document.querySelector('[role=dialog][aria-label="Debug with AI"]')`)
+  await evaluate(`document.querySelector('[role=dialog] input[type=checkbox]').click()`)
+  await click('[role=dialog] button', 'Review')
+  await until('session is shown before sending', `document.querySelector('[data-preview]')?.textContent.includes('closed with code 1000')`)
+  const session = await evaluate(`document.querySelector('[data-preview]').textContent`)
+  if (asked.length !== 2 || !session.includes('← hello socket') || !session.includes('→ hello socket') || session.includes(SECRET)) throw new Error('Unexpected session preview: ' + session)
+  await click('[role=dialog] button', 'Send')
+  await until('session advice arrives', `document.querySelectorAll('[data-answer]').length === 3`)
+  if (asked[2].messages[0].content !== session) throw new Error('What was sent differs from what was shown')
+  console.log('ok  socket session sent as shown')
+
   const stored = readdirSync(userData).filter((f) => f.endsWith('.json'))
     .map((f) => readFileSync(join(userData, f), 'utf8')).join()
   if (!stored.includes('{{token}}') || stored.includes(SECRET)) throw new Error('Secret handling on disk is wrong')

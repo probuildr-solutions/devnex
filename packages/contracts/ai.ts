@@ -82,6 +82,24 @@ export const AiPrepareFollowUpInput = z.strictObject({
 })
 export type AiPrepareFollowUpInput = z.input<typeof AiPrepareFollowUpInput>
 
+export const AiPrepareSocketInput = z.strictObject({
+  requestId: Id,
+  question: z.string().max(4000),
+  includeMessages: z.boolean(),
+  request: RequestSpec,
+  status: z.enum(['connecting', 'open', 'closed', 'error']),
+  protocol: z.string().max(256).optional(),
+  closeCode: z.number().int().optional(),
+  closeReason: z.string().max(1024).optional(),
+  error: z.string().max(4000).optional(),
+  messages: z
+    .array(z.strictObject({ direction: z.enum(['in', 'out']), kind: z.enum(['text', 'binary']), text: z.string().max(70_000), bytes: z.number(), at: z.number() }))
+    .max(500),
+  lost: z.number().int().min(0),
+})
+export type AiPrepareSocketInput = z.input<typeof AiPrepareSocketInput>
+export type AiSocketSession = Omit<z.output<typeof AiPrepareSocketInput>, 'requestId'>
+
 /** Exactly what will leave the computer if the user sends it. */
 export interface AiPreview {
   destination: string

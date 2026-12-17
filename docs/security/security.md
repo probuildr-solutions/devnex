@@ -15,7 +15,7 @@
   authenticated encryption only; local file paths come only from native dialogs
 - Import and export paths come only from native dialogs; imports and SQL files are confirmed first
 - AI requests are shown in full before they are sent, contain no table contents, and use a key bound to one provider address
-- API exchanges sent for AI debugging are masked and previewed; bodies are opt-in
+- API exchanges and WebSocket sessions sent for AI debugging are masked and previewed; contents are opt-in
 - Tunnels listen on loopback only; a database password is dropped if its SSH route changes
 - WebSocket: handshake verified, message size and send queue bounded, traffic to the UI batched and
   capped; messages are held in memory only

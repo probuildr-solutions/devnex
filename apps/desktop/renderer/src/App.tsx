@@ -56,7 +56,7 @@ export function App() {
   const [tunnelDialog, setTunnelDialog] = useState(false)
   const [asking, setAsking] = useState<Asking>()
   const [aiSetup, setAiSetup] = useState(false)
-  const [debugging, setDebugging] = useState<HttpRun>()
+  const [debugging, setDebugging] = useState<HttpRun | SocketRun>()
   const [following, setFollowing] = useState<AiRun>()
   const [analysing, setAnalysing] = useState<Analysing>()
   /** Set while choosing how an import should treat failures; no table means a SQL file. */
@@ -222,7 +222,7 @@ export function App() {
       })
     })
 
-  const debugApi = (target: HttpRun) =>
+  const debugApi = (target: HttpRun | SocketRun) =>
     attempt('AI', async () => {
       if (await api.getAiSettings()) setDebugging(target)
       else setAiSetup(true)
@@ -453,7 +453,7 @@ export function App() {
                 ) : r.kind === 'ssh' ? (
                   <TerminalCard run={r} active={studio === 'ssh' && r.id === activeShell?.id} onActivate={() => sshStudio.setActiveId(r.id)} onDisconnect={() => sshStudio.disconnect(r.id)} onForget={() => sshStudio.forgetHostKey(r.serverId)} onDismiss={() => dropRun(r.id)} onReconnect={() => { const server = sshStudio.servers.find((x) => x.id === r.serverId); if (server) { dropRun(r.id); void sshStudio.connect(server) } }} />
                 ) : r.kind === 'ws' ? (
-                  <SocketCard run={r} onSend={(data) => apiStudio.sendMessage(r.id, data)} onClose={() => apiStudio.disconnect(r.id)} onReuse={(request) => { setStudio('api'); apiStudio.reuse(request) }} onDismiss={() => dropRun(r.id)} />
+                  <SocketCard run={r} onSend={(data) => apiStudio.sendMessage(r.id, data)} onClose={() => apiStudio.disconnect(r.id)} onReuse={(request) => { setStudio('api'); apiStudio.reuse(request) }} onDebug={() => void debugApi(r)} onDismiss={() => dropRun(r.id)} />
                 ) : r.kind === 'http' ? (
                   <HttpRunCard run={r} onReuse={(request) => { setStudio('api'); apiStudio.reuse(request) }} onCancel={() => apiStudio.cancel(r.id)} onDebug={() => void debugApi(r)} onCopy={() => void apiStudio.copyCurl(r.request)} onDismiss={() => dropRun(r.id)} />
                 ) : (

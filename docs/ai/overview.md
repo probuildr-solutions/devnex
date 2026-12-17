@@ -32,6 +32,13 @@ The request is shown in full and leaves the computer only when you press **Send*
 Table contents are never read for this. Statements and error messages can contain data values. String
 literals are masked when the text mentions `PASSWORD` or `IDENTIFIED`; nothing else is masked.
 
+## Debugging a WebSocket session
+
+**✦ Debug with AI** on a socket card sends the URL (query values masked), headers, state, close code
+and reason, protocol and message counts. The messages themselves, the last 40 at most and 1,000
+characters each, go only if you tick the box. Masking is the same as for API calls, and message text is
+masked by field name too.
+
 ## Follow-up questions
 
 **↳ Follow up** on an answer asks about it. The provider keeps nothing between requests, so the earlier
@@ -76,5 +83,4 @@ provider (server-side fallback). Redirects are not followed.
 
 ## Not yet
 
-Streaming answers, execution plans, WebSocket sessions, SSH and
-other parts of the app.
+Streaming answers, execution plans, SSH sessions and other parts of the app.

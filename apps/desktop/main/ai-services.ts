@@ -1,11 +1,11 @@
 // AI provider setup and SQL assistance. Only what the user was shown is ever sent.
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { AiPrepareApiInput, AiPrepareFollowUpInput, AiPrepareInput, AiPrepareSchemaInput, AiSettingsInput, type AiPreview, type AiSettings } from '../../../packages/contracts/ai.ts'
+import { AiPrepareApiInput, AiPrepareFollowUpInput, AiPrepareInput, AiPrepareSchemaInput, AiPrepareSocketInput, AiSettingsInput, type AiPreview, type AiSettings } from '../../../packages/contracts/ai.ts'
 import type { ColumnInfo, TableDetails, TableInfo } from '../../../packages/contracts/driver.ts'
 import type { HttpResponseData } from '../../../packages/contracts/http.ts'
 import type { DevNexApi } from '../../../packages/contracts/ipc.ts'
-import { buildApiPrompt } from '../../../packages/ai/api-prompt.ts'
+import { buildApiPrompt, buildSocketPrompt } from '../../../packages/ai/api-prompt.ts'
 import { buildRequest, checkBaseUrl, readAnswer, type Turn } from '../../../packages/ai/providers.ts'
 import { buildPrompt, buildSchemaPrompt, redact, type TableSchema } from '../../../packages/ai/prompt.ts'
 import type { JsonStore } from '../../../packages/core/profile-store.ts'
@@ -26,7 +26,7 @@ export interface AiDeps {
   }
 }
 
-type AiMethods = Pick<DevNexApi, 'getAiSettings' | 'saveAiSettings' | 'deleteAiSettings' | 'prepareAi' | 'prepareApiAi' | 'prepareSchemaAi' | 'prepareFollowUpAi' | 'askAi' | 'cancelAi'>
+type AiMethods = Pick<DevNexApi, 'getAiSettings' | 'saveAiSettings' | 'deleteAiSettings' | 'prepareAi' | 'prepareApiAi' | 'prepareSchemaAi' | 'prepareFollowUpAi' | 'prepareSocketAi' | 'askAi' | 'cancelAi'>
 
 const MAX_TABLES = 60
 const MAX_SCHEMA_CHARS = 60_000
@@ -95,6 +95,12 @@ export function createAiServices({ settings, vault, http, database, secrets }: A
       const shown = ['New question:', asked, '', 'Sent again with it, from earlier in this conversation:']
       for (const t of before.turns) shown.push('', t.role === 'user' ? 'Earlier request:' : 'Earlier answer:', t.content)
       return hold(requestId, s, before.system, shown.join('\n'), 0, 0, turns)
+    },
+    async prepareSocketAi(input) {
+      const { requestId, ...session } = AiPrepareSocketInput.parse(input)
+      const s = current()
+      const { system, message } = buildSocketPrompt(session, secrets())
+      return hold(requestId, s, system, message)
     },
     async prepareApiAi(input) {
       const { requestId, ...exchange } = AiPrepareApiInput.parse(input)
