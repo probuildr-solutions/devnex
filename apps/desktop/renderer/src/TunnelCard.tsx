@@ -1,4 +1,5 @@
 // A running tunnel in the stream.
+import { Loader } from './Hud.tsx'
 export interface TunnelRun {
   kind: 'tunnel'
   id: string
@@ -8,7 +9,6 @@ export interface TunnelRun {
   tunnelKind: 'local' | 'remote' | 'dynamic'
   /** Where connections go; empty for a SOCKS proxy. */
   target: string
-  hue: number
   startedAt: number
   status: 'connecting' | 'open' | 'closed' | 'error'
   port?: number
@@ -40,7 +40,7 @@ export function TunnelCard({ run, onStop, onRestart, onDismiss }: {
   const tone = run.status === 'open' ? 'bg-ok/15 text-ok' : run.status === 'error' ? 'bg-danger/15 text-danger' : 'bg-warn/15 text-warn'
 
   return (
-    <article className="glass rise relative overflow-hidden" style={{ '--hue': run.hue } as React.CSSProperties}>
+    <article className="glass rise relative overflow-hidden">
       <div className={`absolute inset-y-0 left-0 w-1 ${run.status === 'error' ? 'bg-danger' : 'bg-accent'}`} />
       <header className="flex items-center gap-2 py-1.5 pl-4 pr-2 text-xs text-muted">
         <span data-status className={`rounded-full px-2 font-semibold ${tone}`}>{label}</span>
@@ -61,7 +61,7 @@ export function TunnelCard({ run, onStop, onRestart, onDismiss }: {
       <p data-route data-port={run.port} className="m-0 select-text pb-2 pl-4 pr-3 font-mono text-xs">
         {describeTunnel(run.tunnelKind, run.port, run.target, run.serverName)}
       </p>
-      {run.status === 'connecting' && <div className="h-0.5 overflow-hidden bg-line"><div className="sweep h-full w-1/4 bg-accent" /></div>}
+      {run.status === 'connecting' && <Loader label="OPENING TUNNEL" />}
       {run.error && <p role="alert" className="m-0 select-text border-t border-line py-2 pl-4 pr-3 text-danger">{run.error}</p>}
     </article>
   )

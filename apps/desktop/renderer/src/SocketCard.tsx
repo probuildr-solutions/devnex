@@ -1,5 +1,6 @@
 // A live WebSocket session: traffic in order, with a box to send into it.
 import { useEffect, useRef, useState } from 'react'
+import { Loader } from './Hud.tsx'
 import type { RequestSpec } from '../../../../packages/contracts/http.ts'
 import type { SocketRun } from './socket-run.ts'
 
@@ -40,7 +41,7 @@ export function SocketCard({ run, onSend, onClose, onReuse, onDebug, onDismiss }
     : 'bg-warn/15 text-warn'
 
   return (
-    <article className="glass rise relative overflow-hidden" style={{ '--hue': run.hue } as React.CSSProperties}>
+    <article className="glass rise relative overflow-hidden">
       <div className={`absolute inset-y-0 left-0 w-1 ${run.status === 'error' ? 'bg-danger' : 'bg-accent'}`} />
       <header className="flex items-center gap-2 py-1.5 pl-4 pr-2 text-xs text-muted">
         <span data-status className={`rounded-full px-2 font-semibold ${tone}`}>{label}</span>
@@ -59,7 +60,7 @@ export function SocketCard({ run, onSend, onClose, onReuse, onDebug, onDismiss }
         <span className="mr-2 font-semibold text-accent">WS</span>{run.request.url}
       </div>
 
-      {run.status === 'connecting' && <div className="h-0.5 overflow-hidden bg-line"><div className="sweep h-full w-1/4 bg-accent" /></div>}
+      {run.status === 'connecting' && <Loader label="HANDSHAKE" />}
       {run.error && <p role="alert" className="select-text border-t border-line py-2 pl-4 pr-3 text-danger">{run.error}</p>}
       {!folded && (run.messages.length > 0 || run.status === 'open' || run.status === 'closed') && (
         <div className="border-t border-line">

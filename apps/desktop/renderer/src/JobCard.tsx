@@ -1,12 +1,12 @@
 // An import or export in the stream.
 import type { Job } from '../../../../packages/contracts/data.ts'
 
+import { Loader } from './Hud.tsx'
 export interface JobRun {
   kind: 'job'
   id: string
   title: string
   connectionName: string
-  hue: number
   startedAt: number
   status: Job['state']
   job?: Job
@@ -21,7 +21,7 @@ export function JobCard({ run, onCancel, onDismiss }: { run: JobRun; onCancel():
   const unit = job?.kind === 'script' ? 'statement(s)' : 'row(s)'
 
   return (
-    <article className="glass rise relative overflow-hidden" style={{ '--hue': run.hue } as React.CSSProperties}>
+    <article className="glass rise relative overflow-hidden">
       <div className={`absolute inset-y-0 left-0 w-1 ${run.status === 'error' ? 'bg-danger' : 'bg-accent'}`} />
       <header className="flex items-center gap-2 py-1.5 pl-4 pr-2 text-xs text-muted">
         <span data-status className={`rounded-full px-2 font-semibold ${tone}`}>{label}</span>
@@ -36,11 +36,9 @@ export function JobCard({ run, onCancel, onDismiss }: { run: JobRun; onCancel():
         {run.title}{job && <span className="text-muted"> · {job.file}</span>}
       </p>
       {run.status === 'running' && (
-        <div className="h-0.5 overflow-hidden bg-line">
-          {percent === undefined
-            ? <div className="sweep h-full w-1/4 bg-accent" />
-            : <div className="h-full bg-accent" style={{ width: `${percent}%` }} />}
-        </div>
+        percent === undefined
+          ? <Loader label="TRANSFERRING" />
+          : <div className="loader-track mx-4 mb-2"><div className="h-full bg-accent" style={{ width: `${percent}%` }} /></div>
       )}
       {job && (
         <p data-summary className="m-0 border-t border-line py-2 pl-4 pr-3 text-xs">

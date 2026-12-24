@@ -1,5 +1,6 @@
 // An API call in the stream: what was asked and what came back.
 import { useMemo, useState } from 'react'
+import { Loader } from './Hud.tsx'
 import { evaluate } from '../../../../packages/core/assertions.ts'
 import type { HttpResponseData, RequestSpec } from '../../../../packages/contracts/http.ts'
 
@@ -8,7 +9,6 @@ export interface HttpRun {
   id: string
   request: RequestSpec
   environmentName?: string
-  hue: number
   startedAt: number
   status: 'running' | 'done' | 'error'
   response?: HttpResponseData
@@ -51,7 +51,7 @@ export function HttpRunCard({ run, onReuse, onDismiss, onCancel, onDebug, onCopy
   const tone = failed ? 'bg-danger/15 text-danger' : (response?.status ?? 0) >= 300 ? 'bg-warn/15 text-warn' : 'bg-ok/15 text-ok'
 
   return (
-    <article className="glass rise relative overflow-hidden" style={{ '--hue': run.hue } as React.CSSProperties}>
+    <article className="glass rise relative overflow-hidden">
       <div className={`absolute inset-y-0 left-0 w-1 ${failed ? 'bg-danger' : 'bg-accent'}`} />
       <header className="flex items-center gap-2 py-1.5 pl-4 pr-2 text-xs text-muted">
         {response && <span data-status className={`rounded-full px-2 font-semibold ${tone}`}>{response.status} {response.statusText}</span>}
@@ -90,7 +90,7 @@ export function HttpRunCard({ run, onReuse, onDismiss, onCancel, onDebug, onCopy
         <span className="mr-2 font-semibold text-accent">{run.request.method}</span>{run.request.url}
       </div>
 
-      {run.status === 'running' && <div className="h-0.5 overflow-hidden bg-line"><div className="sweep h-full w-1/4 bg-accent" /></div>}
+      {run.status === 'running' && <Loader label="TRANSMITTING" />}
       {!folded && run.error && <p role="alert" className="select-text border-t border-line py-2 pl-4 pr-3 text-danger">{run.error}</p>}
       {!folded && response && (
         <div className="border-t border-line">

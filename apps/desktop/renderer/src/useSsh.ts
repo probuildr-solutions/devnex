@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Server, SshEvent, Transfer, Tunnel } from '../../../../packages/contracts/ssh.ts'
 import { api } from './api.ts'
-import { hueFor } from './hue.ts'
 import type { SshRun } from './TerminalCard.tsx'
 import type { TunnelRun } from './TunnelCard.tsx'
 import { terminal, writeTerminal } from './terminals.ts'
@@ -53,7 +52,7 @@ export function useSsh({ say, add, update, closeSessions }: {
     add({
       kind: 'ssh', id, serverId: server.id, serverName: server.name,
       target: `${server.username}@${server.host}:${server.port}`,
-      hue: hueFor(server.id), startedAt: Date.now(), status: 'connecting',
+      startedAt: Date.now(), status: 'connecting',
     })
     // Created before connecting so no early output is lost.
     const { term } = terminal(id)
@@ -73,7 +72,7 @@ export function useSsh({ say, add, update, closeSessions }: {
     add({
       kind: 'tunnel', id, tunnelId: tunnel.id, name: tunnel.name, serverName: server?.name ?? '?', tunnelKind: tunnel.kind,
       target: tunnel.kind === 'dynamic' ? '' : `${tunnel.targetHost}:${tunnel.targetPort}`,
-      hue: hueFor(tunnel.serverId), startedAt: Date.now(), status: 'connecting', port: tunnel.listenPort,
+      startedAt: Date.now(), status: 'connecting', port: tunnel.listenPort,
       connections: 0, received: 0, sent: 0,
     })
     try {

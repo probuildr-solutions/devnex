@@ -1,5 +1,6 @@
 // One execution in the stream: the statement and what came back stay together.
 import { useState } from 'react'
+import { Loader } from './Hud.tsx'
 import type { QueryResult } from '../../../../packages/contracts/driver.ts'
 import { ResultGrid } from './ResultGrid.tsx'
 
@@ -10,7 +11,6 @@ export interface Run {
   connectionId: string
   connectionName: string
   database?: string
-  hue: number
   startedAt: number
   status: 'running' | 'done' | 'error' | 'declined'
   result?: QueryResult
@@ -33,7 +33,7 @@ export function RunCard({ run, onReuse, onDismiss, onCancel, onExport, onFix }: 
   const tone = run.status === 'error' ? 'bg-danger' : run.status === 'declined' ? 'bg-warn' : 'bg-accent'
 
   return (
-    <article className="glass rise relative overflow-hidden" style={{ '--hue': run.hue } as React.CSSProperties}>
+    <article className="glass rise relative overflow-hidden">
       <div className={`absolute inset-y-0 left-0 w-1 ${tone}`} />
       <header className="flex items-center gap-2 py-1.5 pl-4 pr-2 text-xs text-muted">
         <span className="font-semibold text-text">{run.connectionName}</span>
@@ -61,7 +61,7 @@ export function RunCard({ run, onReuse, onDismiss, onCancel, onExport, onFix }: 
       <pre className={`m-0 select-text overflow-auto whitespace-pre-wrap pb-2 pl-4 pr-3 font-mono text-xs ${folded ? 'line-clamp-1' : 'max-h-24'}`}>{run.sql}</pre>
 
       {run.status === 'running' && (
-        <div className="h-0.5 overflow-hidden bg-line"><div className="sweep h-full w-1/4 bg-accent" /></div>
+        <Loader label="EXECUTING QUERY" />
       )}
       {!folded && run.status === 'error' && <p role="alert" className="select-text border-t border-line py-2 pl-4 pr-3 text-danger">{run.error}</p>}
       {!folded && run.status === 'declined' && <p className="border-t border-line py-2 pl-4 text-warn">Not run.</p>}

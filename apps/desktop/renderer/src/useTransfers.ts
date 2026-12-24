@@ -7,7 +7,6 @@ import type { JobRun } from './JobCard.tsx'
 interface Where {
   connectionId: string
   connectionName: string
-  hue: number
   database?: string
 }
 
@@ -38,7 +37,7 @@ export function useTransfers({ say, add, apply }: {
     try {
       if (!(await call(id))) return
       add({
-        kind: 'job', id, title, connectionName: where.connectionName, hue: where.hue,
+        kind: 'job', id, title, connectionName: where.connectionName,
         startedAt: Date.now(), status: 'running',
       })
       // A quick job can finish before the card exists.

@@ -1,4 +1,5 @@
 // An answer in the stream. Its SQL is only ever loaded into the editor, never run.
+import { Loader } from './Hud.tsx'
 import type { AiAnswer } from '../../../../packages/contracts/ai.ts'
 
 export interface AiRun {
@@ -6,7 +7,6 @@ export interface AiRun {
   id: string
   title: string
   model: string
-  hue: number
   startedAt: number
   status: 'running' | 'done' | 'error' | 'cancelled'
   answer?: AiAnswer
@@ -22,7 +22,7 @@ export function AiCard({ run, onUse, onFollowUp, onCancel, onDismiss }: {
 }) {
   const statements = run.answer?.statements ?? []
   return (
-    <article className="glass rise relative overflow-hidden" style={{ '--hue': run.hue } as React.CSSProperties}>
+    <article className="glass rise relative overflow-hidden">
       <div className={`absolute inset-y-0 left-0 w-1 ${run.status === 'error' ? 'bg-danger' : 'bg-accent'}`} />
       <header className="flex items-center gap-2 py-1.5 pl-4 pr-2 text-xs text-muted">
         <span className="font-semibold text-accent">✦ AI</span>
@@ -43,7 +43,7 @@ export function AiCard({ run, onUse, onFollowUp, onCancel, onDismiss }: {
           ? <button className="btn" onClick={onCancel}>■ Cancel</button>
           : <button className="ghost" title="Remove from stream" onClick={onDismiss}>✕</button>}
       </header>
-      {run.status === 'running' && <div className="h-0.5 overflow-hidden bg-line"><div className="sweep h-full w-1/4 bg-accent" /></div>}
+      {run.status === 'running' && <Loader label="ANALYSING" />}
       {run.answer && (
         <div data-answer className="max-h-80 select-text overflow-auto whitespace-pre-wrap border-t border-line py-2 pl-4 pr-3 text-xs">{run.answer.text}</div>
       )}

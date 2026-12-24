@@ -1,6 +1,6 @@
 // Drives API Studio in the real UI over the DevTools protocol against a local server.
 // Usage: [DEVNEX_APP=path/to/DevNex.exe] [DEVNEX_SHOTS=dir] node scripts/e2e-api.mjs
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import { createRequire } from 'node:module'
@@ -52,6 +52,13 @@ delete env.ELECTRON_RUN_AS_NODE
 // Answers the file dialogs in unpackaged builds.
 const picked = mkdtempSync(join(tmpdir(), 'devnex-e2e-api-files-'))
 env.DEVNEX_TEST_FILES = picked
+// A synthesised recording stands in for the microphone, so the real recognizer is exercised.
+if (process.platform === 'win32') {
+  const wave = join(picked, 'voice.wav')
+  execFileSync('powershell.exe', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile('${wave}'); $p = New-Object System.Speech.Synthesis.PromptBuilder; $p.AppendBreak([TimeSpan]::FromSeconds(1)); $p.AppendText('open data studio'); $p.AppendBreak([TimeSpan]::FromSeconds(3)); $p.AppendText('press history'); $p.AppendBreak([TimeSpan]::FromSeconds(3)); $p.AppendText('command palette'); $p.AppendBreak([TimeSpan]::FromSeconds(3)); $p.AppendText('toggle atlas'); $p.AppendBreak([TimeSpan]::FromSeconds(2)); $s.Speak($p); $s.Dispose()`])
+  env.DEVNEX_VOICE_WAVE = wave
+  env.DEVNEX_VOICE_STEPWISE = '1'
+}
 const flags = ['--remote-debugging-port=9335', `--user-data-dir=${userData}`]
 const app = spawn(packaged ?? createRequire(import.meta.url)('electron'), packaged ? flags : ['.', ...flags], { env })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -116,8 +123,38 @@ try {
   await new Promise((r) => (socket.onopen = r))
 
   await until('window loaded', `!!document.querySelector('h1')`)
+  await new Promise((r) => setTimeout(r, 500))
+  await screenshot('boot')
+  await new Promise((r) => setTimeout(r, 1700))
+  await screenshot('reactor')
   await click('[data-studio=api]')
+  await click('[data-open=api]')
+  await new Promise((r) => setTimeout(r, 600))
+  await screenshot('no-panel')
+  await click('[title="Side panel"]')
   await until('API studio shows', `!!document.querySelector('[aria-label=URL]')`)
+  await until('the empty message is centred on the window, panel or not', `(() => { const b = document.querySelector('[data-empty]').getBoundingClientRect(); return !!document.querySelector('aside') && Math.abs(b.x + b.width / 2 - innerWidth / 2) < 2 && Math.abs(b.y + b.height / 2 - innerHeight / 2) < 2 })()`)
+  await screenshot('empty')
+  if (process.platform === 'win32') {
+    await click('.voice-core')
+    await until('a spoken command opens the Data studio', `!!document.querySelector('.flow-data')`)
+    await screenshot('voice')
+    await until('a button on screen can be pressed by name', `document.querySelector('[data-voice]').textContent.includes('✓ press history')`)
+    await until('the command palette opens by voice', `!!document.querySelector('[role=dialog][aria-label="Command palette"]')`)
+    await until('a menu command in the open palette runs by voice', `!document.querySelector('[role=dialog][aria-label="Command palette"]') && document.querySelector('[data-voice]').textContent.includes('✓ toggle atlas')`)
+    await click('[aria-label="Stop voice commands"]')
+    await until('listening stops', `!!document.querySelector('[data-voice=off]')`)
+    // "Toggle atlas" hid the side panel; the steps below expect it.
+    await click('[title="Side panel"]')
+  }
+  // Each studio has its own movement behind the radar.
+  for (const studio of ['data', 'ssh', 'api']) {
+    await click(`[data-open=${studio}]`)
+    await until(`${studio} shows its own flow`, `!!document.querySelector('.flow-${studio === 'ssh' ? 'shell' : studio}')`)
+    await new Promise((r) => setTimeout(r, 1200))
+    await screenshot(`flow-${studio}`)
+  }
+  await new Promise((r) => setTimeout(r, 1500))
 
   await click('[title="New environment"]')
   await set('[aria-label="Environment name"]', 'E2E')
@@ -126,6 +163,8 @@ try {
   await set('[aria-label="Variable name"]', 'token', 1)
   await evaluate(`document.querySelectorAll('[role=dialog] input[type=checkbox]')[1].click()`)
   await set('[aria-label="Variable value"]', SECRET, 1)
+  await new Promise((r) => setTimeout(r, 400))
+  await screenshot('dialog')
   await click('[role=dialog] button[type=submit]')
   await until('environment saved and selected', `document.querySelector('[data-environment][aria-pressed=true]')?.textContent.includes('E2E')`)
 
@@ -152,6 +191,7 @@ try {
   await set('[aria-label=URL]', '{{base}}/slow')
   await click('[aria-label=Composer] button', 'Send')
   await until('slow request can be cancelled', `${card(1)}?.textContent.includes('Cancel')`)
+  await screenshot('loader')
   await click('article button', 'Cancel')
   await until('request cancelled', `${card(1)}.textContent.includes('Request cancelled')`)
 
@@ -233,8 +273,11 @@ try {
     const exported = readFileSync(join(picked, 'exported.json'), 'utf8')
     if (!exported.includes('{{token}}') || exported.includes(SECRET)) throw new Error('Unexpected export: ' + exported)
     writeFileSync(join(picked, 'collection.json'), exported)
-    await click('[title="Import a Postman collection"]')
+    await click('[title^="Import a Postman"]')
     await until('collection imports beside the original', `[...document.querySelectorAll('[aria-label="Saved requests"] h3')].map((h) => h.textContent).join() === 'Demo,Demo (2)'`)
+    writeFileSync(join(picked, 'collection.json'), JSON.stringify({ openapi: '3.0.0', info: { title: 'Described' }, servers: [{ url: 'http://{{base}}' }], paths: { '/described': { get: { summary: 'From OpenAPI' } } } }))
+    await click('[title^="Import a Postman"]')
+    await until('an OpenAPI description imports', `[...document.querySelectorAll('[aria-label="Saved requests"] h3')].some((h) => h.textContent === 'Described') && document.body.textContent.includes('From OpenAPI')`)
     await screenshot('api-collections')
   }
 
@@ -270,6 +313,43 @@ try {
     await set('[aria-label=URL]', '{{base}}{{seen}}')
     await send('the next request uses the saved value', `last.querySelector('[data-body]')?.textContent.includes('"path": "/captured-path"')`)
     await screenshot('api-capture')
+  }
+
+  {
+    await screenshot('studio')
+    await click('[data-core]')
+    await until('the core opens the reactor', `getComputedStyle(document.querySelector('.reactor')).visibility === 'visible'`)
+    await new Promise((r) => setTimeout(r, 700))
+    // Real hit testing: nothing may lie on top of a studio.
+    // Real hit testing: each slice must be what lies under its own label.
+    await until('its slices can be clicked', `[...document.querySelectorAll('.slice')].every((n) => { const b = n.querySelector('.slice-label').getBoundingClientRect(); return n.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)) })`)
+    await screenshot('slices')
+    // The smallest window allowed, in the light theme: every word must stay inside its own slice.
+    await send('Emulation.setDeviceMetricsOverride', { width: 900, height: 560, deviceScaleFactor: 1, mobile: false })
+    await click('[title="Toggle theme"]')
+    await new Promise((r) => setTimeout(r, 900))
+    await screenshot('small')
+    await until('slice names and icons stay inside their slices', `[...document.querySelectorAll('.slice')].every((n) => {
+      const text = n.querySelector('.slice-name'), path = n.querySelector('[id^=name-]'), b = n.querySelector('.slice-icon').getBoundingClientRect()
+      const on = text.getScreenCTM()
+      const clear = [...Array(text.getNumberOfChars()).keys()].every((i) => {
+        const e = text.getExtentOfChar(i), c = new DOMPoint(e.x + e.width / 2, e.y + e.height / 2).matrixTransform(on)
+        return Math.hypot(Math.max(b.left - c.x, 0, c.x - b.right), Math.max(b.top - c.y, 0, c.y - b.bottom)) > 7
+      })
+      return clear && text.getComputedTextLength() <= path.getTotalLength() && [[b.left, b.top], [b.right, b.top], [b.left, b.bottom], [b.right, b.bottom]].every(([x, y]) => n.contains(document.elementFromPoint(x, y)))
+    })`)
+    await click('[title="Toggle theme"]')
+    await send('Emulation.clearDeviceMetricsOverride')
+    await new Promise((r) => setTimeout(r, 900))
+    await click('[data-studio=api]')
+    await until('a slice opens its options beside it', `getComputedStyle(document.querySelector('[data-menu=api] .sector')).visibility === 'visible'`)
+    await new Promise((r) => setTimeout(r, 900))
+    await screenshot('options')
+    const escape = `window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`
+    await evaluate(escape)
+    await new Promise((r) => setTimeout(r, 200))
+    await evaluate(escape)
+    await until('Escape closes the core', `document.querySelector('[data-core]').getAttribute('aria-expanded') === 'false'`)
   }
 
   const stored = readdirSync(userData).filter((f) => f.endsWith('.json'))

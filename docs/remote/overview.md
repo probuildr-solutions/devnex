@@ -1,8 +1,8 @@
 # Servers (SSH, SFTP and tunnels)
 
-Switch with **Data | API | Servers** in the header.
+Switch with the reactor (**Data**, **API**, **Files & Shell**) in the reactor.
 
-- **Servers:** pills in the header. Sign in with a password or a private key file; passwords and
+- **Servers:** pills beside its slice in the reactor. Sign in with a password or a private key file; passwords and
   passphrases are kept in the OS credential store.
 - **Trust:** the first connection shows the server's fingerprint for approval. A changed key is refused
   until you choose **Forget host key**.
@@ -13,7 +13,7 @@ Switch with **Data | API | Servers** in the header.
 
 ## Tunnels
 
-**⇄ Tunnels** in the header holds saved tunnels; each running one is a card with its traffic.
+**⇄ Tunnels** beside its slice in the reactor holds saved tunnels; each running one is a card with its traffic.
 
 | Type | Does |
 | --- | --- |

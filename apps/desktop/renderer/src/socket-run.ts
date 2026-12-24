@@ -8,7 +8,6 @@ export interface SocketRun {
   id: string
   request: RequestSpec
   environmentName?: string
-  hue: number
   startedAt: number
   status: 'connecting' | 'open' | 'closed' | 'error'
   messages: SocketMessage[]

@@ -1,4 +1,6 @@
 import { confirmAction } from './confirm.tsx'
+import { useVoice } from './useVoice.ts'
+import { VoiceCore } from './VoiceCore.tsx'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ConnectionStatus } from '../../../../packages/contracts/driver.ts'
 import type { Server } from '../../../../packages/contracts/ssh.ts'
@@ -9,10 +11,10 @@ import { AiCard, type AiRun } from './AiCard.tsx'
 import { AiSettingsDialog } from './AiSettingsDialog.tsx'
 import { AnalyseSchemaDialog, type Analysing } from './AnalyseSchemaDialog.tsx'
 import { api } from './api.ts'
-import { StudioIcon } from './HudIcons.tsx'
-import { Backdrop, Boot, NexusDial } from './Nexus.tsx'
+import { TitleBar, type MenuSpec } from './Hud.tsx'
+import { Backdrop, Boot } from './Nexus.tsx'
+import { Reactor, type ReactorMenu } from './Reactor.tsx'
 import { ConfirmHost } from './confirm.tsx'
-import { TitleBar, type MenuSpec } from './TitleBar.tsx'
 import { AskAiDialog, type Asking, type AiTask } from './AskAiDialog.tsx'
 import { ApiAtlas } from './ApiAtlas.tsx'
 import { Atlas } from './Atlas.tsx'
@@ -24,7 +26,6 @@ import { ENGINES } from './engines.ts'
 import { EnvironmentDialog } from './EnvironmentDialog.tsx'
 import { HttpComposer } from './HttpComposer.tsx'
 import { HttpRunCard, type HttpRun } from './HttpRunCard.tsx'
-import { hueFor } from './hue.ts'
 import { ImportDialog } from './ImportDialog.tsx'
 import { JobCard, type JobRun } from './JobCard.tsx'
 import { RunCard, type Run } from './RunCard.tsx'
@@ -72,9 +73,11 @@ export function App() {
   const [envDialog, setEnvDialog] = useState<{ environment?: Environment }>()
   const [draft, setDraft] = useState({ sql: 'SELECT VERSION();', version: 0 })
   const [dialog, setDialog] = useState<{ profile?: Profile }>()
-  const [menuFor, setMenuFor] = useState<string>()
-  const [palette, setPalette] = useState(false)
-  const [atlas, setAtlas] = useState(true)
+    const [palette, setPalette] = useState(false)
+  const [atlas, setAtlas] = useState(false)
+  /** The reactor, which the app opens on. */
+  const [reactor, setReactor] = useState(true)
+  const closeReactor = useCallback(() => setReactor(false), [])
   const [history, setHistory] = useState<HistoryEntry[]>()
   const [notice, setNotice] = useState<{ text: string; bad?: boolean }>()
   const [dark, setDark] = useState(() => localStorage.getItem('theme') !== 'light')
@@ -84,7 +87,6 @@ export function App() {
   const status = activeId ? connected[activeId] : undefined
   const busy = runs.some((r) => r.kind === 'sql' && r.status === 'running' && r.connectionId === activeId)
   const transaction = !!activeId && !!inTransaction[activeId]
-  const live = status && activeId ? hueFor(activeId) : undefined
   const engine = ENGINES[active?.engine ?? 'mysql']
 
   const say = useCallback((text: string, bad = false) => setNotice({ text, bad }), [])
@@ -127,7 +129,7 @@ export function App() {
         : r)), [])
   const transfers = useTransfers({ say, add: addRun, apply: applyJob })
   const here = active && status
-    ? { connectionId: active.id, connectionName: active.name, hue: hueFor(active.id), database }
+    ? { connectionId: active.id, connectionName: active.name, database }
     : undefined
   const runFile = () => (here ? setImporting({}) : say('Connect to a server before running a SQL file.', true))
   const apiStudio = useApiStudio({ say, add: addRun, update: patchRun, onSocket })
@@ -138,11 +140,6 @@ export function App() {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light'
     localStorage.setItem('theme', dark ? 'dark' : 'light')
   }, [dark])
-  const environmentHue = apiStudio.environment ? hueFor(apiStudio.environment.id) : undefined
-  const windowHue = (studio === 'api' ? environmentHue : studio === 'ssh' ? activeShell?.hue : live) ?? 255
-  useEffect(() => {
-    document.documentElement.style.setProperty('--hue', String(windowHue))
-  }, [windowHue])
   useEffect(() => {
     if (!notice) return
     const timer = setTimeout(() => setNotice(undefined), notice.bad ? 8000 : 3500)
@@ -204,7 +201,7 @@ export function App() {
     const id = crypto.randomUUID()
     const entry: Run = {
       kind: 'sql', id, sql, database, connectionId: active.id, connectionName: active.name,
-      hue: hueFor(active.id), startedAt: Date.now(), status: 'running',
+      startedAt: Date.now(), status: 'running',
     }
     addRun(entry)
     try {
@@ -252,7 +249,7 @@ export function App() {
     setDebugging(undefined)
     setAnalysing(undefined)
     setFollowing(undefined)
-    addRun({ kind: 'ai', id, title, model: preview.model, hue: hueFor('ai'), startedAt: Date.now(), status: 'running' })
+    addRun({ kind: 'ai', id, title, model: preview.model, startedAt: Date.now(), status: 'running' })
     try {
       const answer = await api.askAi(id)
       patchRun(id, { status: 'done', answer }, 'running')
@@ -289,9 +286,9 @@ export function App() {
 
   const showHistory = () => attempt('History', async () => setHistory(await api.history()))
 
-  const commands: Command[] = [
+  const listed: Command[] = [
     { title: 'Studio: Data', run: () => setStudio('data') },
-    { title: 'Studio: Servers', run: () => setStudio('ssh') },
+    { title: 'Studio: Files & Shell', run: () => setStudio('ssh') },
     { title: 'SSH: Tunnels', run: () => { setStudio('ssh'); setTunnelDialog(true) } },
     { title: 'SSH: New server', run: () => { setStudio('ssh'); setServerDialog({}) } },
     ...sshStudio.servers.map((server) => ({ title: `SSH: Open shell on ${server.name}`, run: () => { setStudio('ssh'); void sshStudio.connect(server) } })),
@@ -314,32 +311,6 @@ export function App() {
     { title: 'View: Toggle light / dark theme', run: () => setDark((d) => !d) },
     ...profiles.map((p) => ({ title: `Connect: ${p.name}`, run: () => void connect(p) })),
   ]
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const mod = e.ctrlKey || e.metaKey
-      const key = e.key.toLowerCase()
-      // A focused terminal owns the keyboard; only the command palette reaches past it.
-      if ((e.target as Element).closest?.('.xterm') && !(mod && e.shiftKey && key === 'p')) return
-      if (mod && (key === 'k' || (e.shiftKey && key === 'p'))) {
-        e.preventDefault()
-        setPalette((open) => !open)
-      } else if (mod && key === 'b') {
-        e.preventDefault()
-        setAtlas((a) => !a)
-      } else if (key === 'escape') {
-        setHistory(undefined)
-        setMenuFor(undefined)
-        apiStudio.closeHistory()
-      }
-    }
-    // Capture phase, so the editor does not swallow these.
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [])
-
-  const liveRuns = (kind: StreamRun['kind']) => runs.filter((r) => r.kind === kind && isLive(r)).length
-
   const edit = (action: 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll' | 'zoomIn' | 'zoomOut' | 'zoomReset' | 'fullScreen' | 'close') => () => void api.windowControl(action)
   const menus: MenuSpec[] = [
     { name: 'File', items: [
@@ -367,7 +338,7 @@ export function App() {
     { name: 'View', items: [
       { label: 'Data', run: () => setStudio('data') },
       { label: 'API', run: () => setStudio('api') },
-      { label: 'Servers', run: () => setStudio('ssh') },
+      { label: 'Files & Shell', run: () => setStudio('ssh') },
       null,
       { label: 'Command palette', keys: 'Ctrl K', run: () => setPalette(true) },
       { label: 'Toggle Atlas', keys: 'Ctrl B', run: () => setAtlas((a) => !a) },
@@ -388,90 +359,157 @@ export function App() {
     ] },
   ]
 
+  // Said as well as typed: these are what the title bar, composer and reactor do.
+  const spoken: Command[] = [
+    { title: 'Reactor: Open', run: () => setReactor(true) },
+    { title: 'Reactor: Close', run: () => setReactor(false) },
+    { title: 'Request: Send', run: () => { setStudio('api'); setReactor(false); void apiStudio.send() } },
+    { title: 'Command: Palette', run: () => setPalette(true) },
+    { title: 'Theme: Toggle', run: () => setDark((d) => !d) },
+    { title: 'Panel: Toggle side', run: () => setAtlas((a) => !a) },
+    { title: 'Window: Minimize', run: () => void api.windowControl('minimize') },
+    { title: 'Window: Maximize', run: () => void api.windowControl('toggleMaximize') },
+    { title: 'Window: Close', run: () => void confirmAction('Close DevNex?', 'Close').then((yes) => { if (yes) void api.windowControl('close') }) },
+  ]
+  // Filled in below with everything the palette offers.
+  const voiceCommands = useRef<Command[]>([])
+  const voice = useVoice(voiceCommands, say)
+  const toggleVoice = useRef(voice.toggle)
+  toggleVoice.current = voice.toggle
+
+  // There is no menu bar, so the palette carries what the menus held.
+  const commands: Command[] = [
+    { title: voice.state === 'off' ? 'Voice: Start listening' : 'Voice: Stop listening', run: voice.toggle },
+    ...spoken,
+    ...listed,
+    ...menus.flatMap((menu) => menu.items.flatMap((item) => (item ? [{ title: `${menu.name}: ${item.label}`, run: item.run }] : []))),
+  ]
+
+  // Whatever the palette offers can be said. Exit closes without asking, so "close window" stands in for it.
+  voiceCommands.current = commands.filter((c) => c.title !== 'File: Exit')
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey
+      const key = e.key.toLowerCase()
+      // A focused terminal owns the keyboard; only the command palette reaches past it.
+      if ((e.target as Element).closest?.('.xterm') && !(mod && e.shiftKey && key === 'p')) return
+      if (mod && e.shiftKey && e.code === 'Space') {
+        e.preventDefault()
+        toggleVoice.current()
+      } else if (mod && (key === 'k' || (e.shiftKey && key === 'p'))) {
+        e.preventDefault()
+        setPalette((open) => !open)
+      } else if (mod && key === 'b') {
+        e.preventDefault()
+        setAtlas((a) => !a)
+      } else if (key === 'escape') {
+        setHistory(undefined)
+        apiStudio.closeHistory()
+      }
+    }
+    // Capture phase, so the editor does not swallow these.
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
+
+  const liveRuns = (kind: StreamRun['kind']) => runs.filter((r) => r.kind === kind && isLive(r)).length
+
+  const dialogOpen = !!(dialog || envDialog || serverDialog || tunnelDialog || aiSetup || asking || following || debugging || analysing || importing || palette)
+  useEffect(() => { if (dialogOpen) setReactor(false) }, [dialogOpen])
+  const showAtlas = atlas && (studio !== 'data' || !!(status && activeId))
+  const context = studio === 'api' ? (apiStudio.environment?.name ?? 'No environment')
+    : studio === 'ssh' ? (activeShell?.serverName ?? 'No shell')
+    : (profiles.find((p) => p.id === activeId)?.name ?? 'Not connected')
+
+  // The curved menus around each slice of the reactor.
+  const reactorMenus: Record<'data' | 'api' | 'ssh', ReactorMenu> = {
+    data: {
+      label: 'Connections',
+      actions: [
+        { label: '+ Server', title: 'New connection', run: () => setDialog({}) },
+        { label: 'History', enter: true, run: () => void showHistory() },
+        { label: 'AI setup', run: () => setAiSetup(true) },
+      ],
+      items: profiles.map((p) => ({
+        id: p.id, name: p.name, title: `${p.user}@${p.host}:${p.port}`, kind: 'connection', on: !!connected[p.id], current: p.id === activeId,
+        run: () => void connect(p),
+        options: [
+          ...(connected[p.id] ? [{ label: 'Disconnect', run: () => void disconnect(p) }] : []),
+          { label: 'Edit', run: () => setDialog({ profile: p }) },
+          { label: 'Delete', run: () => void remove(p) },
+        ],
+      })),
+    },
+    api: {
+      label: 'Environments',
+      actions: [
+        { label: '+ Env', title: 'New environment', run: () => setEnvDialog({}) },
+        { label: 'New call', enter: true, run: () => apiStudio.clear() },
+        { label: 'Import', enter: true, run: () => void apiStudio.importCollection() },
+      ],
+      items: apiStudio.environments.map((env) => {
+        const current = env.id === apiStudio.environment?.id
+        return {
+          id: env.id, name: env.name, title: current ? 'Click to use no environment' : 'Use this environment', kind: 'environment' as const, on: current, current,
+          run: () => apiStudio.selectEnvironment(current ? undefined : env.id),
+          options: [{ label: 'Edit', title: 'Edit environment', run: () => setEnvDialog({ environment: env }) }],
+        }
+      }),
+    },
+    ssh: {
+      label: 'SSH servers',
+      actions: [
+        { label: '+ Server', title: 'New SSH server', run: () => setServerDialog({}) },
+        { label: 'Tunnels', enter: true, run: () => setTunnelDialog(true) },
+      ],
+      items: sshStudio.servers.map((server) => {
+        const shell = openShells.find((r) => r.serverId === server.id)
+        return {
+          id: server.id, name: server.name, title: shell ? 'Show this session' : 'Open a shell', kind: 'server' as const, on: !!shell, current: activeShell?.serverId === server.id,
+          run: () => (shell ? sshStudio.setActiveId(shell.id) : void sshStudio.connect(server)),
+          options: [
+            ...(shell ? [{ label: '+ Shell', enter: true, run: () => void sshStudio.connect(server) }] : []),
+            { label: 'Edit', run: () => setServerDialog({ server }) },
+          ],
+        }
+      }),
+    },
+  }
+
   return (
-    <div className="flex h-full flex-col gap-3 p-3">
-      <TitleBar menus={menus} locked={!!(dialog || envDialog || serverDialog || tunnelDialog || aiSetup || asking || following || debugging || analysing || importing || palette)} />
+    <div className="flex h-full flex-col gap-3 p-3 pt-[56px]">
+      <TitleBar
+        core={reactor}
+        onCore={() => setReactor((open) => !open)}
+        studio={studio === 'api' ? 'API' : studio === 'ssh' ? 'SHELL' : 'DATA'}
+        context={context}
+        running={runs.filter((r) => r.status === 'running' || r.status === 'connecting').length}
+        live={Object.keys(connected).length + liveRuns('ws') + liveRuns('ssh') + liveRuns('tunnel')}
+        dark={dark}
+        onTheme={() => setDark((d) => !d)}
+        onJump={() => setPalette(true)}
+        listening={voice.state !== 'off'}
+        onVoice={voice.toggle}
+        panel={showAtlas}
+        onPanel={() => setAtlas((open) => !open)}
+      />
+      <Reactor
+        open={reactor}
+        listening={voice.state !== 'off'}
+        onVoice={voice.toggle}
+        studio={studio}
+        counts={{ data: Object.keys(connected).length, api: liveRuns('ws'), ssh: liveRuns('ssh') + liveRuns('tunnel') }}
+        onStudio={(picked) => { if (picked !== studio) { setStudio(picked); setAtlas(false) } }}
+        onEnter={(picked) => { setStudio(picked); setReactor(false) }}
+        onClose={closeReactor}
+        menus={reactorMenus}
+      />
       <ConfirmHost />
+      {/* While the microphone is on it stays in sight, whatever screen is up. */}
+      {voice.state !== 'off' && (runs.length > 0 || reactor) && <div className="voice-dock"><VoiceCore small state={voice.state} heard={voice.heard} onToggle={voice.stop} /></div>}
       <Boot />
       <Backdrop studio={studio} busy={runs.some((r) => r.status === 'running' || r.status === 'connecting')} />
-      <header className="glass relative z-10 flex shrink-0 items-center gap-3 px-4 py-2">
-        <div className="flex shrink-0 gap-1 rounded-full border border-line p-0.5" role="group" aria-label="Studio">
-          {(['data', 'api', 'ssh'] as const).map((s) => (
-            <button key={s} data-studio={s} aria-pressed={studio === s} className="studio-tab" onClick={() => setStudio(s)}>
-              <StudioIcon studio={s} className="size-3.5" />
-              {s === 'api' ? 'API' : s === 'ssh' ? 'Servers' : 'Data'}
-            </button>
-          ))}
-        </div>
-        {studio === 'api' && (
-          <nav className="flex min-w-0 flex-1 flex-wrap items-center gap-2" aria-label="Environments">
-            {apiStudio.environments.map((env) => {
-              const current = env.id === apiStudio.environment?.id
-              return (
-                <div key={env.id} className={`flex items-center rounded-full border ${current ? 'border-accent bg-raised' : 'border-line'}`} style={{ '--hue': hueFor(env.id) } as React.CSSProperties}>
-                  <button data-environment aria-pressed={current} className="flex cursor-pointer items-center gap-2 rounded-full py-1 pl-3 pr-1" title={current ? 'Click to use no environment' : 'Use this environment'} onClick={() => apiStudio.selectEnvironment(current ? undefined : env.id)}>
-                    <span className={`size-2 rounded-full ${current ? 'bg-accent shadow-[0_0_8px_var(--accent)]' : 'border border-muted'}`} />
-                    {env.name}
-                  </button>
-                  <button className="ghost px-2" title="Edit environment" onClick={() => setEnvDialog({ environment: env })}>✎</button>
-                </div>
-              )
-            })}
-            <button className="ghost border border-dashed border-line" title="New environment" onClick={() => setEnvDialog({})}>+ Environment</button>
-          </nav>
-        )}
-        {studio === 'ssh' && (
-          <nav className="flex min-w-0 flex-1 flex-wrap items-center gap-2" aria-label="SSH servers">
-            {sshStudio.servers.map((server) => {
-              const shell = openShells.find((r) => r.serverId === server.id)
-              const current = activeShell?.serverId === server.id
-              return (
-                <div key={server.id} className={`flex items-center rounded-full border ${current ? 'border-accent bg-raised' : 'border-line'}`} style={{ '--hue': hueFor(server.id) } as React.CSSProperties}>
-                  <button data-server className="flex cursor-pointer items-center gap-2 rounded-full py-1 pl-3 pr-1" title={shell ? 'Show this session' : 'Open a shell'} onClick={() => (shell ? sshStudio.setActiveId(shell.id) : void sshStudio.connect(server))}>
-                    <span className={`size-2 rounded-full ${shell ? 'bg-accent shadow-[0_0_8px_var(--accent)]' : 'border border-muted'}`} />
-                    {server.name}
-                  </button>
-                  {shell && <button className="ghost px-2" title={`Another shell on ${server.name}`} onClick={() => void sshStudio.connect(server)}>+</button>}
-                  <button className="ghost px-2" title="Edit server" onClick={() => setServerDialog({ server })}>✎</button>
-                </div>
-              )
-            })}
-            <button className="ghost border border-dashed border-line" title="New SSH server" onClick={() => setServerDialog({})}>+ Server</button>
-            <button className="ghost" onClick={() => setTunnelDialog(true)}>⇄ Tunnels</button>
-          </nav>
-        )}
-        {studio === 'data' && (
-        <nav className="flex min-w-0 flex-1 flex-wrap items-center gap-2" aria-label="Connections">
-          {profiles.map((p) => {
-            const on = !!connected[p.id]
-            const current = p.id === activeId
-            return (
-              <div key={p.id} className="relative" style={{ '--hue': hueFor(p.id) } as React.CSSProperties}>
-                <div className={`flex items-center rounded-full border ${current ? 'border-accent bg-raised' : 'border-line'}`}>
-                  <button data-connection className="flex cursor-pointer items-center gap-2 rounded-full py-1 pl-3 pr-1" title={`${p.user}@${p.host}:${p.port}`} onClick={() => connect(p)}>
-                    <span className={`size-2 rounded-full ${on ? 'bg-accent shadow-[0_0_8px_var(--accent)]' : 'border border-muted'}`} />
-                    {p.name}
-                  </button>
-                  <button className="ghost px-2" title="Connection options" aria-expanded={menuFor === p.id} onClick={() => setMenuFor(menuFor === p.id ? undefined : p.id)}>⋯</button>
-                </div>
-                {menuFor === p.id && (
-                  <div className="rise absolute left-0 top-9 w-40 rounded-xl border border-line bg-solid p-1 shadow-2xl" onClick={() => setMenuFor(undefined)}>
-                    {on && <button className="row" onClick={() => disconnect(p)}>Disconnect</button>}
-                    <button className="row" onClick={() => setDialog({ profile: p })}>Edit</button>
-                    <button className="row text-danger" onClick={() => remove(p)}>Delete</button>
-                  </div>
-                )}
-              </div>
-            )
-          })}
-          <button className="ghost border border-dashed border-line" title="New connection" onClick={() => setDialog({})}>+ Server</button>
-        </nav>
-        )}
-        <button className="ghost flex items-center gap-2 border border-line" title="Command palette" onClick={() => setPalette(true)}>
-          Jump to… <kbd className="text-[10px]">Ctrl K</kbd>
-        </button>
-        <button className="ghost" title="Toggle theme" onClick={() => setDark(!dark)}>{dark ? '☀' : '☾'}</button>
-      </header>
 
       <div className="flex min-h-0 flex-1 gap-3">
         {studio === 'api' && atlas && (
@@ -489,26 +527,23 @@ export function App() {
           />
         )}
 
+
         <main className="flex min-w-0 flex-1 flex-col gap-3">
           <div ref={stream} className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto" aria-label="Run stream">
             {runs.length === 0 && (
-              <div className="m-auto w-full max-w-md text-center">
-                <NexusDial
-                  studio={studio}
-                  counts={{ data: Object.keys(connected).length, api: liveRuns('ws'), ssh: liveRuns('ssh') + liveRuns('tunnel') }}
-                  onSelect={setStudio}
-                />
-                <p className="m-0 mt-2 font-display text-2xl uppercase tracking-[0.1em]">{studio === 'api' ? 'Send something.' : studio === 'ssh' ? 'Open a shell.' : status ? 'The stream is clear.' : 'Pick a server to begin.'}</p>
+              <div data-empty className="pointer-events-none fixed left-1/2 top-1/2 w-full max-w-xl -translate-x-1/2 -translate-y-1/2 text-center">
+                {!reactor && <VoiceCore state={voice.state} heard={voice.heard} onToggle={voice.toggle} />}
+                <p className="m-0 font-display text-xl uppercase tracking-[0.1em]">{studio === 'api' ? 'Send something.' : studio === 'ssh' ? 'Open a shell.' : status ? 'The stream is clear.' : 'Pick a server to begin.'}</p>
                 <p className="text-muted">
                   {studio === 'ssh'
-                    ? sshStudio.servers.length ? 'Choose a server at the top.' : 'Press “+ Server” to add an SSH server.'
+                    ? sshStudio.servers.length ? 'Choose a server in the reactor.' : 'Open the reactor and add a server.'
                     : studio === 'api'
                     ? 'Type a URL below and press Enter. Responses land here.'
                     : status
                     ? 'Write below and press Ctrl+Enter. Each run lands here with its results.'
                     : profiles.length
-                      ? 'Choose a connection at the top.'
-                      : 'No connections yet. Press “+ Server” to add a database.'}
+                      ? 'Choose a connection from the reactor.'
+                      : 'No connections yet. Open the reactor and add a server.'}
                 </p>
               </div>
             )}
@@ -596,7 +631,7 @@ export function App() {
       </div>
 
       {notice && (
-        <div role="status" className={`rise fixed right-5 top-24 z-20 max-w-md rounded-xl border border-line bg-solid px-4 py-2 shadow-2xl ${notice.bad ? 'text-danger' : ''}`}>
+        <div role="status" className={`rise fixed right-5 top-12 z-20 max-w-md rounded-xl border border-line bg-solid px-4 py-2 shadow-2xl ${notice.bad ? 'text-danger' : ''}`}>
           {notice.text}
         </div>
       )}

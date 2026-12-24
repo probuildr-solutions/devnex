@@ -1,95 +1,97 @@
-// The nexus itself: the scene behind the window, the dial on an empty stream, and the start-up screen.
-import { NexusMark, StudioIcon, type Studio } from './HudIcons.tsx'
+// The radar behind the window and the loading screen.
+import { Wordmark } from './Hud.tsx'
+import { NexusMark, type Studio } from './HudIcons.tsx'
 
-/** Where each link leaves the core, in degrees from the x axis. */
-const LINKS: { studio: Studio; angle: number; name: string }[] = [
-  { studio: 'api', angle: -90, name: 'API' },
-  { studio: 'ssh', angle: 30, name: 'Servers' },
-  { studio: 'data', angle: 150, name: 'Data' },
-]
-const HEX = 'M0-64 55.4-32V32L0 64-55.4 32V-32Z'
+/** A repeatable scatter, so the lines do not jump about between renders. */
+const scatter = (i: number, salt: number) => ((i * 73 + salt * 41) % 101) / 101
 
-export function Backdrop({ studio, busy }: { studio: Studio; busy: boolean }) {
-  return (
-    <div aria-hidden className="scene">
-      <div className="scene-floor" />
-      <svg viewBox="-500 -500 1000 1000" className="scene-net" data-busy={busy || undefined}>
-        <g className="turn">
-          <circle r="452" opacity="0.35" strokeDasharray="2 12" strokeWidth="6" />
-          <circle r="430" opacity="0.3" strokeDasharray="220 40 12 40" />
-        </g>
-        <g className="turn-back">
-          <circle r="210" opacity="0.3" strokeDasharray="1 7" strokeWidth="9" />
-          <circle r="196" opacity="0.35" strokeDasharray="90 24" />
-        </g>
-        <path d={HEX} strokeWidth="2" opacity="0.8" />
-        <path d={HEX} transform="scale(1.45) rotate(30)" opacity="0.35" />
-        {LINKS.map((link, i) => (
-          <g key={link.studio} transform={`rotate(${link.angle})`}>
-            <g className="node" data-on={link.studio === studio || undefined}>
-              <path d="M70 0H340" />
-              <path d="M150 0l18 16h90" opacity="0.6" />
-              <circle cx="262" cy="16" r="4" />
-              <g transform="translate(372 0)">
-                <circle r="34" /><circle r="44" strokeDasharray="4 8" />
-                {/* Kept upright whichever way the link points. */}
-                <g transform={`rotate(${-link.angle}) scale(1.8) translate(-12 -12)`}><StudioIcon studio={link.studio} /></g>
-              </g>
-            </g>
-            <circle className="packet" r="4" style={{ animationDelay: `${-i * 1.9}s` }} />
-          </g>
+/** One moving line: where it starts, how long it is and how fast it goes. */
+const streak = (i: number, extra: React.CSSProperties = {}): React.CSSProperties => ({
+  width: `${70 + scatter(i, 3) * 190}px`,
+  animationDuration: `calc(${(7 + scatter(i, 5) * 9).toFixed(2)}s * var(--pace))`,
+  animationDelay: `-${(scatter(i, 7) * 14).toFixed(2)}s`,
+  opacity: 0.45 + scatter(i, 9) * 0.55,
+  ...extra,
+})
+
+const COMMANDS = ['$ ssh deploy@host', '$ ls -la /var/log', '$ tail -f app.log', 'drwxr-xr-x  releases', '$ systemctl status', 'sftp> put build.tar', '$ df -h', '-rw-r--r--  .env', '$ journalctl -u api', 'sftp> get dump.sql', '$ ps aux | grep node', 'total 48']
+
+/** What moves behind the radar says which studio this is. It is decoration: none of it is real traffic. */
+function Flow({ studio }: { studio: Studio }) {
+  if (studio === 'data') {
+    // Rows of records streaming through.
+    return (
+      <div className="flow flow-data">
+        {Array.from({ length: 22 }, (_, i) => <span key={i} className="flow-line" style={streak(i, { top: `${((i + scatter(i, 1) * 0.6) * 100) / 22}%` })} />)}
+      </div>
+    )
+  }
+  if (studio === 'api') {
+    // Requests going out one way, replies coming back the other.
+    return (
+      <div className="flow flow-api">
+        {Array.from({ length: 8 }, (_, lane) => (
+          <div key={lane} className="flow-lane" style={{ top: `${8 + lane * 11.5}%` }}>
+            <span className="flow-line flow-out" style={streak(lane)} />
+            <span className="flow-line flow-back" style={streak(lane + 8)} />
+          </div>
         ))}
-      </svg>
+      </div>
+    )
+  }
+  // Terminal output scrolling up both sides.
+  return (
+    <div className="flow flow-shell">
+      {[4, 19, 70, 85].map((left, column) => (
+        <div key={left} className="flow-column" style={{ left: `${left}%`, animationDuration: `calc(${26 + column * 7}s * var(--pace))` }}>
+          {/* Twice over, so the scroll has no seam. */}
+          {[0, 1].map((copy) => (
+            <div key={copy}>
+              {Array.from({ length: 24 }, (_, i) => <p key={i} style={{ opacity: 0.25 + scatter(i, column) * 0.75 }}>{COMMANDS[(i * 5 + column * 3) % COMMANDS.length]}</p>)}
+            </div>
+          ))}
+        </div>
+      ))}
     </div>
   )
 }
 
-export function NexusDial({ studio, counts, onSelect }: {
-  studio: Studio
-  /** Live links of each kind, shown on its node. */
-  counts: Record<Studio, number>
-  onSelect(studio: Studio): void
-}) {
+export function Backdrop({ busy, studio }: { busy: boolean; studio: Studio }) {
   return (
-    <div className="nexus">
-      <svg aria-hidden viewBox="-100 -100 200 200" className="nexus-rings">
-        <circle className="turn" r="92" opacity="0.4" strokeDasharray="1 5" strokeWidth="4" />
-        <circle className="turn-back" r="62" opacity="0.5" strokeDasharray="40 10 4 10" />
-        <path d="M0-26 22.5-13V13L0 26-22.5 13V-13Z" opacity="0.9" />
-        {LINKS.map((l) => (
-          <path key={l.studio} transform={`rotate(${l.angle})`} d="M28 0H76" strokeWidth={l.studio === studio ? 2 : 1} opacity={l.studio === studio ? 1 : 0.4} />
-        ))}
-      </svg>
-      <NexusMark className="absolute left-1/2 top-1/2 size-8 -translate-x-1/2 -translate-y-1/2 text-accent" />
-      {LINKS.map((l) => {
-        const a = (l.angle * Math.PI) / 180
-        return (
-          <button
-            key={l.studio}
-            type="button"
-            className="nexus-node"
-            aria-current={l.studio === studio || undefined}
-            style={{ left: `${50 + 41 * Math.cos(a)}%`, top: `${50 + 41 * Math.sin(a)}%` }}
-            onClick={() => onSelect(l.studio)}
-          >
-            <span className="flex items-center gap-1.5 font-display text-xs uppercase tracking-[0.14em]">
-              <StudioIcon studio={l.studio} className="size-3.5 text-accent" />{l.name}
-            </span>
-            <span className="hud-label">{counts[l.studio]} live</span>
-          </button>
-        )
-      })}
+    <div aria-hidden className="scene" data-busy={busy || undefined}>
+      <Flow studio={studio} />
+      <div className="scene-radar">
+        <div className="scene-beam" />
+        <svg viewBox="-500 -500 1000 1000" fill="none" stroke="currentColor">
+          {[120, 240, 360, 480].map((r) => <circle key={r} r={r} />)}
+          <circle r="420" strokeWidth="14" strokeDasharray="1 21" />
+          <path d="M-500 0H500M0-500V500" strokeDasharray="4 8" />
+          <path d="M-60-60h-30v30M60-60h30v30M-60 60h-30v-30M60 60h30v-30" strokeWidth="2" />
+        </svg>
+      </div>
+      <div className="scene-scan" />
     </div>
   )
 }
 
+/** The loading screen: the reactor with only its core turning. */
 export function Boot() {
   return (
     <div aria-hidden className="boot">
-      <NexusMark className="size-20 text-accent" />
-      <div className="font-display text-2xl uppercase tracking-[0.3em]">DevNex</div>
-      <div className="boot-bar"><span /></div>
-      <div className="hud-label">linking data · api · servers</div>
+      <div className="boot-core">
+        <svg viewBox="-100 -100 200 200" className="reactor-art" fill="none" stroke="currentColor">
+          <circle className="spin-cw" style={{ animationDuration: '14s' }} r="94" strokeWidth="4" strokeDasharray="1 8.8" opacity=".5" />
+          <circle className="spin-ccw" style={{ animationDuration: '5s' }} r="60" strokeWidth="2" strokeDasharray="70 55.7" opacity=".8" />
+          <circle r="76" opacity=".2" />
+          {/* How far loading has come. */}
+          <circle className="boot-arc" r="76" strokeWidth="5" pathLength={100} strokeDasharray="100" transform="rotate(-90)" />
+          <circle className="pulse" r="44" />
+          <circle r="44" opacity=".5" />
+        </svg>
+        <NexusMark className="reactor-heart" />
+      </div>
+      <Wordmark className="h-9" />
+      <p className="boot-label">Loading</p>
     </div>
   )
 }

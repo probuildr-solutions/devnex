@@ -241,6 +241,9 @@ try {
   await new Promise((r) => (socket.onopen = r))
 
   await until('window loaded', `!!document.querySelector('h1')`)
+  await click('[data-studio=data]')
+  await click('[data-open=data]')
+  await click('[title="Side panel"]')
   await click('[title="New connection"]')
   await evaluate(`(() => {
     const select = document.querySelector('[role=dialog] select')
@@ -279,7 +282,7 @@ try {
   await assistant()
   if (!packaged) await transfers()
   await click('[title="Connection options"]')
-  await click('button.row', 'Delete')
+  await click('[data-act]', 'Delete')
   await until('profile and secret removed', `!document.querySelector('button[data-connection]')`)
   console.log('E2E passed')
 } catch (error) {

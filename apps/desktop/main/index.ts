@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { CHANNELS, DATA_EVENTS, SOCKET_EVENTS, SSH_EVENTS, type HistoryEntry, type Profile, type Reply } from '../../../packages/contracts/ipc.ts'
+import { VOICE_EVENTS } from '../../../packages/contracts/voice.ts'
+import { createVoice } from './voice.ts'
 import { JsonStore } from '../../../packages/core/profile-store.ts'
 import { CipherVault, WindowsVault, type Vault } from '../../../packages/core/vault.ts'
 import type { Environment, HttpHistoryEntry, SavedRequest } from '../../../packages/contracts/http.ts'
@@ -29,6 +31,7 @@ const pageUrl = pathToFileURL(page).href
 const smoke = !app.isPackaged && process.argv.includes('--smoke')
 // UI tests cannot operate native file dialogs; development builds can point them at a folder.
 const testFiles = app.isPackaged ? undefined : process.env.DEVNEX_TEST_FILES
+if (app.isPackaged) { delete process.env.DEVNEX_VOICE_WAVE; delete process.env.DEVNEX_VOICE_STEPWISE }
 
 app.setName('DevNex')
 app.setAppUserModelId('com.devnex.ide')
@@ -137,7 +140,13 @@ function start(): void {
       return true
     },
   })
+  const voice = createVoice((event) => {
+    if (window && !window.isDestroyed()) window.webContents.send(VOICE_EVENTS, event)
+  })
   const services: DevNexApi = {
+    voiceStart: voice.voiceStart,
+    voicePhrases: voice.voicePhrases,
+    voiceStop: voice.voiceStop,
     ...database,
     ...createApiServices({
       requests: new JsonStore<SavedRequest[]>(join(userData, 'requests.json'), []),
@@ -149,7 +158,7 @@ function start(): void {
       files: {
         async pickImport() {
           if (testFiles) return join(testFiles, 'collection.json')
-          const { filePaths } = await dialog.showOpenDialog(window!, { title: 'Import a collection', properties: ['openFile'], filters: [{ name: 'Postman collection', extensions: ['json'] }] })
+          const { filePaths } = await dialog.showOpenDialog(window!, { title: 'Import a collection or API description', properties: ['openFile'], filters: [{ name: 'Postman collection or OpenAPI (JSON)', extensions: ['json'] }] })
           return filePaths[0] ?? null
         },
         async pickExport(name) {
@@ -222,6 +231,7 @@ function start(): void {
     window.on('closed', () => {
       http.stop()
       ssh.stop()
+      voice.stop()
     })
   }
   open()

@@ -2,7 +2,8 @@
 import { randomUUID } from 'node:crypto'
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import { extract } from '../../../packages/core/assertions.ts'
-import { fromCollection, toCollection } from '../../../packages/core/collection.ts'
+import { toCollection } from '../../../packages/core/collection.ts'
+import { fromFile } from '../../../packages/core/openapi.ts'
 import { z } from 'zod'
 import {
   EnvironmentInput, SavedRequestInput, SendInput, SocketOpenInput, SocketSendInput,
@@ -227,7 +228,7 @@ export function createApiServices({ requests, environments, httpHistory, vault, 
       const path = await files.pickImport()
       if (!path) return null
       if ((await stat(path)).size > 5_000_000) throw new Error('That file is larger than 5 MB')
-      const read = fromCollection(await readFile(path, 'utf8'))
+      const read = fromFile(await readFile(path, 'utf8'))
       // An import never replaces what is already saved: a taken name gets a number.
       const taken = new Set(requests.get().map((r) => r.collection.split(' / ')[0]))
       let root = read.collection

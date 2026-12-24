@@ -6,7 +6,6 @@ import { parseCurl, toCurl } from '../../../../packages/core/curl.ts'
 import { api } from './api.ts'
 import { emptyDraft, fromSpec, toSpec, type HttpDraft } from './http-draft.ts'
 import type { HttpRun } from './HttpRunCard.tsx'
-import { hueFor } from './hue.ts'
 import { isSocketUrl, type SocketRun } from './socket-run.ts'
 
 export function useApiStudio({ say, add, update, onSocket }: {
@@ -38,7 +37,7 @@ export function useApiStudio({ say, add, update, onSocket }: {
     const request = toSpec(draft)
     add({
       kind: 'ws', id, request, environmentName: environment?.name,
-      hue: environment ? hueFor(environment.id) : 255, startedAt: Date.now(), status: 'connecting',
+      startedAt: Date.now(), status: 'connecting',
       messages: [], lost: 0,
     })
     try {
@@ -77,7 +76,7 @@ export function useApiStudio({ say, add, update, onSocket }: {
     const request = toSpec(draft)
     add({
       kind: 'http', id, request, environmentName: environment?.name,
-      hue: environment ? hueFor(environment.id) : 255, startedAt: Date.now(), status: 'running',
+      startedAt: Date.now(), status: 'running',
     })
     setSending((n) => n + 1)
     try {

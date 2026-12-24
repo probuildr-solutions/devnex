@@ -1,24 +1,23 @@
 @import 'tailwindcss';
 
 /*
- * DevNex "Nexus HUD".
- * DevNex joins three kinds of system — data, APIs and servers — so the window is drawn as the
- * instrument panel of that junction. Panels have two cut corners and two lit brackets, and the whole
- * interface takes the hue of whatever you are connected to (--hue, set by App).
+ * DevNex "Operations".
+ * The window is drawn as an operations terminal: cut-corner panels, monospace
+ * readouts, a radar behind everything, and one blue (--hue) across the whole interface.
  */
 :root {
-  --hue: 215;
-  --bg: oklch(0.135 0.028 248);
-  --surface: oklch(0.19 0.032 245 / 0.9);
-  --solid: oklch(0.18 0.033 245);
-  --raised: oklch(0.29 0.048 235 / 0.7);
+  --hue: 250;
+  --bg: oklch(0.11 0.012 230);
+  --surface: oklch(0.155 0.016 225 / 0.92);
+  --solid: oklch(0.15 0.017 225);
+  --raised: oklch(0.27 0.03 210 / 0.65);
   --line: oklch(0.75 0.07 225 / 0.18);
   --text: oklch(0.95 0.015 215);
   --muted: oklch(0.72 0.035 225);
   --tone: 0.83 0.13;
   --accent: oklch(var(--tone) var(--hue));
   --on-accent: oklch(0.16 0.04 var(--hue));
-  --signal: oklch(0.73 0.19 330);
+  --signal: oklch(0.8 0.17 55);
   --glow: oklch(0.7 0.15 var(--hue) / 0.34);
   --grid: oklch(0.8 0.12 var(--hue) / 0.05);
   --danger: oklch(0.73 0.18 22);
@@ -38,7 +37,7 @@
   --tone: 0.5 0.13;
   --accent: oklch(var(--tone) var(--hue));
   --on-accent: oklch(0.99 0 0);
-  --signal: oklch(0.55 0.2 340);
+  --signal: oklch(0.55 0.16 50);
   --glow: oklch(0.65 0.13 var(--hue) / 0.2);
   --grid: oklch(0.45 0.1 var(--hue) / 0.07);
   --danger: oklch(0.53 0.19 25);
@@ -48,8 +47,6 @@
   color-scheme: light;
 }
 
-/* A card or pill with its own --hue takes that colour: variables resolve where they are declared, so say it again. */
-[style*='--hue'] { --accent: oklch(var(--tone) var(--hue)); }
 
 @theme inline {
   --color-bg: var(--bg);
@@ -65,46 +62,59 @@
   --color-danger: var(--danger);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
-  /* Ships with Windows; elsewhere a similar technical face is used. */
-  --font-display: Bahnschrift, 'DIN Alternate', 'Roboto Condensed', Ubuntu, system-ui, sans-serif;
+  /* Ships with Windows; elsewhere the system's monospace face is used. */
+  --font-display: 'Cascadia Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
+  --font-sans: 'Cascadia Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
 }
 
 html, body, #root { height: 100%; margin: 0; }
 body {
   background:
-    radial-gradient(ellipse 75% 55% at 55% -5%, var(--glow), transparent),
-    linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 32px 32px,
+        linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 32px 32px,
     linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 32px 32px,
     var(--bg);
   color: var(--text);
-  font: 13px/1.5 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  font: 12.5px/1.55 var(--font-display, Consolas, monospace);
   overflow: hidden;
 }
 h1, h2, h3 { font-family: var(--font-display); }
 ::selection { background: var(--accent); color: var(--on-accent); }
 
 @layer components {
-  /* A panel: two cut corners, two lit brackets and a short signal tick. No blur, so the scene behind stays cheap. */
+  /* A panel: two cut corners, two lit brackets and a hot tick. No blur, so the scene behind stays cheap. */
   .glass {
     --c: linear-gradient(var(--accent), var(--accent));
-    border: 1px solid color-mix(in oklab, var(--accent) 30%, var(--line));
+    border: 1px solid color-mix(in oklab, var(--accent) 38%, var(--line));
     border-radius: 16px 0;
     corner-shape: bevel;
     background:
-      var(--c) 100% 0 / 22px 2px, var(--c) 100% 0 / 2px 22px, var(--c) 0 100% / 22px 2px, var(--c) 0 100% / 2px 22px,
-      linear-gradient(var(--signal), var(--signal)) 24px 0 / 30px 2px,
-      linear-gradient(160deg, color-mix(in oklab, var(--accent) 7%, transparent), transparent 40%),
+      var(--c) 100% 0 / 22px 2px, var(--c) 100% 0 / 2px 22px, var(--c) 0 100% / 22px 2px, var(--c) 0 100% / 2px 22px, linear-gradient(var(--signal), var(--signal)) 24px 0 / 34px 2px,
+      linear-gradient(160deg, color-mix(in oklab, var(--accent) 9%, transparent), transparent 40%),
       var(--surface);
     background-repeat: no-repeat;
     background-origin: border-box;
   }
-  .btn { @apply border px-3.5 py-1 cursor-pointer font-display tracking-wide transition disabled:opacity-40 disabled:cursor-default; border-color: color-mix(in oklab, var(--accent) 45%, transparent); border-radius: 8px 0; corner-shape: bevel; background: var(--raised); }
+  .btn { border-radius: 9px 0; corner-shape: bevel; @apply border px-3.5 py-1 cursor-pointer font-display tracking-wide transition disabled:opacity-40 disabled:cursor-default; border-color: color-mix(in oklab, var(--accent) 45%, transparent); background: var(--raised); }
   .btn:not(:disabled):hover { border-color: var(--accent); box-shadow: inset 0 0 16px -6px var(--accent); }
   .btn-primary { @apply border-transparent bg-accent font-semibold text-on-accent; box-shadow: 0 0 18px -5px var(--accent); }
   .btn-primary:not(:disabled):hover { filter: brightness(1.1); }
-  .ghost { @apply px-2.5 py-0.5 text-muted cursor-pointer font-display tracking-wide transition-colors hover:bg-raised hover:text-text disabled:opacity-40; border-radius: 6px 0; corner-shape: bevel; }
-  .field { @apply w-full border px-3 py-1.5 outline-none; border-color: color-mix(in oklab, var(--accent) 28%, var(--line)); border-radius: 9px 0; corner-shape: bevel; background: linear-gradient(var(--accent), var(--accent)) 0 100% / var(--sweep) 2px no-repeat, color-mix(in oklab, var(--bg) 85%, transparent); transition: --sweep 0.25s ease-out, border-color 0.15s; }
-  .field:focus { --sweep: 100%; border-color: var(--accent); box-shadow: 0 0 14px -5px var(--accent); }
+  .ghost { @apply px-2.5 py-0.5 text-muted cursor-pointer font-display tracking-wide transition-colors hover:bg-raised hover:text-text disabled:opacity-40; }
+  .field {
+    --c: linear-gradient(var(--accent), var(--accent));
+    @apply w-full px-3 py-1.5 outline-none;
+    border: 1px solid color-mix(in oklab, var(--accent) 38%, var(--line));
+    border-radius: 10px 0;
+    corner-shape: bevel;
+    background:
+      var(--c) 100% 0 / 12px 2px, var(--c) 100% 0 / 2px 12px, var(--c) 0 100% / 12px 2px, var(--c) 0 100% / 2px 12px, var(--c) 0 100% / var(--sweep) 2px,
+      linear-gradient(160deg, color-mix(in oklab, var(--accent) 10%, transparent), transparent 55%),
+      color-mix(in oklab, var(--bg) 70%, var(--solid));
+    background-repeat: no-repeat;
+    background-origin: border-box;
+    transition: --sweep 0.25s ease-out, border-color 0.15s, box-shadow 0.15s;
+  }
+  .field:hover { border-color: var(--accent); }
+  .field:focus { --sweep: 100%; outline: 1px solid var(--accent); outline-offset: 0; border-color: var(--accent); box-shadow: 0 0 16px -4px var(--glow); }
   .row { @apply flex w-full items-center gap-2 border-l-2 border-transparent px-2.5 py-1 text-left cursor-pointer hover:bg-raised; }
   .row:hover { border-left-color: var(--accent); }
 
@@ -113,69 +123,201 @@ h1, h2, h3 { font-family: var(--font-display); }
   .hud-ticks { height: 6px; flex: 1; opacity: 0.45; background: repeating-linear-gradient(90deg, var(--accent) 0 1px, transparent 1px 7px); mask: linear-gradient(90deg, #000, transparent); }
 }
 
-/*
- * Shapes. Components name their corners with Tailwind's rounded-* classes; here those names are given
- * the HUD's cut corners. Dots and progress bars (sized with size-*) become diamonds or stay as they are.
- */
-.rounded-full:not([class*='size-']), .rounded-xl { border-radius: 7px 0; corner-shape: bevel; }
-.rounded-2xl { border-radius: 16px 0; corner-shape: bevel; }
+/* Everything is square. Dots become diamonds. */
+.rounded-full:not([class*='size-']), .rounded-xl, .rounded-2xl { border-radius: 0; }
 .size-2.rounded-full { border-radius: 0; rotate: 45deg; scale: 0.85; }
 
-/* Dialogs, menus and drop-up lists: a lit frame with the same brackets. */
+/* Dialogs, menus and drop-up lists wear the same frame as the panels. */
 .bg-solid.rounded-2xl, .bg-solid.rounded-xl {
   --c: linear-gradient(var(--accent), var(--accent));
   border-color: color-mix(in oklab, var(--accent) 55%, transparent);
+  border-radius: 16px 0;
+  corner-shape: bevel;
   background:
-    var(--c) 100% 0 / 22px 2px, var(--c) 100% 0 / 2px 22px, var(--c) 0 100% / 22px 2px, var(--c) 0 100% / 2px 22px,
+    var(--c) 100% 0 / 22px 2px, var(--c) 100% 0 / 2px 22px, var(--c) 0 100% / 22px 2px, var(--c) 0 100% / 2px 22px, linear-gradient(var(--signal), var(--signal)) 24px 0 / 34px 2px,
+    linear-gradient(160deg, color-mix(in oklab, var(--accent) 9%, transparent), transparent 40%),
     var(--solid);
   background-repeat: no-repeat;
   background-origin: border-box;
   box-shadow: 0 18px 44px rgb(0 0 0 / 0.45), 0 0 26px -8px var(--accent);
 }
-[role='dialog'] h2 { letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+/* A dialog's title runs into a ruler of ticks. */
+[role='dialog'] h2 { display: flex; align-items: center; gap: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+[role='dialog'] h2::after { content: ''; flex: 1; height: 7px; opacity: 0.4; background: repeating-linear-gradient(90deg, var(--accent) 0 1px, transparent 1px 7px); mask: linear-gradient(90deg, #000, transparent); }
+/* A card's header follows the panel's cut corner. */
+[data-kind] article > header { border-top-left-radius: 15px; corner-shape: bevel; }
 
 /* Stream cards: each says what kind of link it came from. */
 [data-kind] article > header { border-bottom: 1px solid var(--line); background: linear-gradient(90deg, color-mix(in oklab, var(--accent) 13%, transparent), transparent 55%); }
-[data-kind] article > header::before { font: 600 10px/1.6 var(--font-display); letter-spacing: 0.18em; color: var(--accent); border: 1px solid color-mix(in oklab, var(--accent) 50%, transparent); border-radius: 5px 0; corner-shape: bevel; padding: 0 6px; }
-[data-kind='sql'] article > header::before { content: 'SQL'; }
-[data-kind='http'] article > header::before { content: 'HTTP'; }
-[data-kind='ws'] article > header::before { content: 'SOCKET'; }
-[data-kind='ssh'] article > header::before { content: 'SHELL'; }
-[data-kind='tunnel'] article > header::before { content: 'TUNNEL'; }
-[data-kind='job'] article > header::before { content: 'TRANSFER'; }
+[aria-label='Run stream'] { counter-reset: op; }
+[data-kind] { counter-increment: op; }
+[data-kind] article > header::before { font: 600 10px/1.6 var(--font-display); letter-spacing: 0.12em; color: var(--on-accent); background: var(--accent); padding: 0 6px; }
+[data-kind='sql'] article > header::before { content: 'OP-' counter(op, decimal-leading-zero) ' SQL'; }
+[data-kind='http'] article > header::before { content: 'OP-' counter(op, decimal-leading-zero) ' HTTP'; }
+[data-kind='ws'] article > header::before { content: 'OP-' counter(op, decimal-leading-zero) ' SOCKET'; }
+[data-kind='ssh'] article > header::before { content: 'OP-' counter(op, decimal-leading-zero) ' SHELL'; }
+[data-kind='tunnel'] article > header::before { content: 'OP-' counter(op, decimal-leading-zero) ' TUNNEL'; }
+[data-kind='job'] article > header::before { content: 'OP-' counter(op, decimal-leading-zero) ' TRANSFER'; }
 [data-kind='ai'] article { --accent: var(--signal); }
-[data-kind='ai'] article > header::before { content: 'ASSIST'; }
+[data-kind='ai'] article > header::before { content: 'OP-' counter(op, decimal-leading-zero) ' ASSIST'; }
 
-/* Table headers in results. */
-[role='columnheader'] { font-family: var(--font-display); letter-spacing: 0.04em; box-shadow: inset 0 -1px color-mix(in oklab, var(--accent) 60%, transparent); }
+/* Result tables read like a readout. */
+[role='columnheader'] { text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); box-shadow: inset 0 -1px color-mix(in oklab, var(--accent) 60%, transparent); }
 
-/* Header switch between the three studios. */
-.studio-tab { @apply flex cursor-pointer items-center gap-1.5 px-3 py-1 font-display text-xs uppercase text-muted transition; letter-spacing: 0.14em; border: 1px solid transparent; border-radius: 8px 0; corner-shape: bevel; }
-.studio-tab:hover { color: var(--text); background: var(--raised); }
-.studio-tab[aria-pressed='true'] { color: var(--on-accent); background: var(--accent); box-shadow: 0 0 18px -4px var(--accent); }
+/* Side panel titles. */
+aside h2 { color: var(--accent); font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; }
 
-/* The scene behind the window: the nexus, with its three links. Only transforms move. */
-.scene { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; contain: strict; }
-.scene-floor { position: absolute; left: -30%; right: -30%; bottom: -12%; height: 52%; transform: perspective(420px) rotateX(58deg); transform-origin: 50% 100%; background: linear-gradient(var(--accent) 1px, transparent 1px) 0 0 / 46px 46px, linear-gradient(90deg, var(--accent) 1px, transparent 1px) 0 0 / 46px 46px; opacity: calc(var(--scene) * 0.34); mask: linear-gradient(transparent, #000 70%); }
-.scene-net { position: absolute; left: 58%; top: 46%; width: max(70vw, 110vh); aspect-ratio: 1; translate: -50% -50%; fill: none; stroke: var(--accent); color: var(--accent); opacity: var(--scene); }
-.scene-net .node { opacity: 0.45; }
-.scene-net .node[data-on] { opacity: 1; stroke-width: 2; }
-.turn { animation: spin 160s linear infinite; }
-.turn-back { animation: spin 110s linear infinite reverse; }
-.packet { fill: var(--signal); stroke: none; animation: packet 7s linear infinite; }
-.scene-net[data-busy] .packet { animation-duration: 1.6s; }
+/* The scene behind the window: a radar and faint scan lines. Only transforms move. */
+.scene { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; contain: strict; color: var(--accent); }
+.scene-radar { position: absolute; left: 50%; top: 50%; width: max(62vw, 100vh); aspect-ratio: 1; translate: -50% -50%; opacity: calc(var(--scene) * 0.5); }
+.scene-radar svg { position: absolute; inset: 0; }
+.scene-beam { position: absolute; inset: 2%; border-radius: 50%; background: conic-gradient(transparent 0 300deg, color-mix(in oklab, var(--accent) 55%, transparent) 359deg, transparent); animation: spin 12s linear infinite; }
+.scene[data-busy] .scene-beam { animation-duration: 2.4s; }
+/* The studio's own movement, faint enough to stay behind the work. Only transforms move. */
+.flow { position: absolute; inset: 52px 0 0; overflow: hidden; --pace: 1; opacity: calc(0.18 + var(--scene) * 0.24); }
+.scene[data-busy] .flow { --pace: 0.35; }
+.flow-line { position: absolute; left: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--accent)); box-shadow: 0 0 9px color-mix(in oklab, var(--accent) 60%, transparent); animation: flow-right linear infinite; }
+.flow-data, .flow-api { opacity: calc(0.3 + var(--scene) * 0.4); }
+/* Records: each line is broken into cells. */
+.flow-data .flow-line { height: 3px; mask: repeating-linear-gradient(90deg, #000 0 14px, transparent 14px 19px); }
+.flow-lane { position: absolute; inset-inline: 0; height: 22px; border-block: 1px solid color-mix(in oklab, var(--accent) 14%, transparent); }
+.flow-out { top: 5px; }
+.flow-back { bottom: 5px; background: linear-gradient(270deg, transparent, var(--accent)); animation-name: flow-left; }
+/* An arrow head on the leading end. */
+.flow-out::after, .flow-back::after { content: ''; position: absolute; top: -3px; right: 0; width: 6px; height: 6px; border-top: 2px solid var(--accent); border-right: 2px solid var(--accent); rotate: 45deg; }
+.flow-back::after { right: auto; left: 0; rotate: -135deg; }
+.flow-column { position: absolute; top: 0; font-size: 11px; line-height: 2.4; white-space: nowrap; color: var(--accent); animation: flow-up linear infinite; }
+.flow-column p { margin: 0; }
+@keyframes flow-right { from { transform: translateX(-280px); } to { transform: translateX(100vw); } }
+@keyframes flow-left { from { transform: translateX(100vw); } to { transform: translateX(-280px); } }
+@keyframes flow-up { to { transform: translateY(-50%); } }
+/* The voice core. */
+.voice-core { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 0 auto 10px; padding: 0; border: 0; background: none; color: var(--accent); cursor: pointer; pointer-events: auto; }
+.voice-core svg { width: min(220px, 30vh); height: min(220px, 30vh); overflow: visible; }
+:is(.voice-core, .reactor-brain) :is(circle, line, path) { fill: none; stroke: currentColor; }
+.voice-core .spin-cw, .voice-core .spin-ccw { transform-origin: 0 0; }
+.voice-ring { stroke-width: 1; opacity: 0.45; }
+.voice-arc { stroke-width: 3; opacity: 0.8; }
+.brain-lobe { stroke-width: 1.8; fill: color-mix(in oklab, var(--accent) 7%, transparent) !important; }
+.brain-fold { stroke-width: 1; opacity: 0.55; stroke-linecap: round; }
+.brain-link { stroke-width: 0.7; stroke-dasharray: 5 5; opacity: 0.5; animation: synapse 2.6s linear infinite; }
+:is(.voice-core, .reactor-brain) :is(.brain-node, .voice-orbit) { fill: currentColor; stroke: none; }
+.brain-node { animation: fire 2.2s ease-in-out infinite; }
+.voice-orbit { filter: drop-shadow(0 0 5px currentColor); }
+.voice-pulse { stroke-width: 2; opacity: 0; transform-origin: 0 0; }
+.voice-core:hover svg, .voice-core:focus-visible svg { filter: drop-shadow(0 0 10px color-mix(in oklab, var(--accent) 60%, transparent)); }
+.voice-status { min-height: 1.2em; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; }
+/* Listening: everything quickens and the core sends out rings. */
+.voice-core[data-voice='listening'] .voice-pulse { animation: hear 1.6s ease-out infinite; }
+.voice-core[data-voice='listening'] .brain-link { animation-duration: 0.7s; opacity: 0.9; }
+.voice-core[data-voice='listening'] .brain-node { animation-duration: 0.8s; }
+.voice-dock { position: fixed; right: 18px; bottom: 150px; z-index: 20; }
+.voice-small { margin: 0; gap: 2px; }
+.voice-small svg { width: 96px; height: 96px; }
+.voice-small .voice-status { max-width: 180px; font-size: 10px; text-align: center; }
+/* In the reactor the brain floats, turns a little to each side and breathes. */
+.reactor-brain { position: absolute; left: 50%; top: 50%; width: 19%; aspect-ratio: 1; translate: -50% -50%; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--accent); cursor: pointer; pointer-events: auto; }
+.reactor-brain svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 6px color-mix(in oklab, var(--accent) 55%, transparent)); animation: think 6s ease-in-out infinite; }
+.reactor-brain:hover svg, .reactor-brain:focus-visible svg { filter: drop-shadow(0 0 14px var(--accent)); }
+.reactor-brain[data-listening] svg { animation-duration: 1.8s; }
+.reactor-brain[data-listening] .brain-link { animation-duration: 0.7s; opacity: 0.9; }
+.reactor-brain[data-listening] .brain-node { animation-duration: 0.8s; }
+@keyframes think {
+  0%, 100% { transform: translateY(0) rotate(0) scale(1); }
+  25% { transform: translateY(-3%) rotate(-7deg) scale(1.05); }
+  50% { transform: translateY(0) rotate(0) scale(1.1); }
+  75% { transform: translateY(3%) rotate(7deg) scale(1.05); }
+}
+@media (prefers-reduced-motion: reduce) { .reactor-brain svg, .reactor-brain .brain-link, .reactor-brain .brain-node { animation: none !important; } }
+@keyframes synapse { to { stroke-dashoffset: -20; } }
+@keyframes fire { 50% { opacity: 0.25; } }
+@keyframes hear { from { opacity: 0.8; scale: 1; } to { opacity: 0; scale: 1.45; } }
+@media (prefers-reduced-motion: reduce) { .voice-core .brain-link, .voice-core .brain-node, .voice-core .voice-pulse, .voice-core .spin-cw, .voice-core .spin-ccw { animation: none !important; } }
+.scene-scan { position: absolute; inset: 0; opacity: 0.5; background: repeating-linear-gradient(transparent 0 3px, var(--grid) 3px 4px); }
 
-/* The centre of an empty stream. */
-.nexus { position: relative; width: min(21rem, 36vh, 80%); aspect-ratio: 1; margin: 0 auto; }
-.nexus > svg.nexus-rings { position: absolute; inset: 0; fill: none; stroke: var(--accent); }
-.nexus-node { position: absolute; display: flex; min-width: 6.4rem; translate: -50% -50%; cursor: pointer; flex-direction: column; align-items: center; padding: 3px 10px; border: 1px solid color-mix(in oklab, var(--accent) 45%, transparent); border-radius: 9px 0; corner-shape: bevel; background: var(--solid); transition: box-shadow 0.15s, border-color 0.15s; }
-.nexus-node:hover { border-color: var(--accent); box-shadow: 0 0 18px -5px var(--accent); }
-.nexus-node[aria-current] { border-color: var(--accent); background: color-mix(in oklab, var(--accent) 16%, var(--solid)); }
+/* The title bar: nothing behind it but the scene. Its empty parts drag the window. */
+.strip { position: fixed; inset: 0 0 auto; z-index: 45; display: flex; height: 52px; align-items: center; gap: 14px; padding-right: 8px; user-select: none; }
+.strip-title { position: absolute; left: 50%; display: flex; width: min(520px, calc(100vw - 760px)); translate: -50%; align-items: center; justify-content: center; gap: 12px; overflow: hidden; pointer-events: none; font-size: 11px; letter-spacing: 0.26em; text-transform: uppercase; white-space: nowrap; }
+.strip-hair { flex: 1; height: 1px; min-width: 16px; background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--accent) 60%, transparent)); }
+.strip-hair-end { scale: -1 1; }
+.strip-diamond { width: 5px; height: 5px; flex: none; rotate: 45deg; background: var(--accent); }
+.strip-status { display: flex; margin-left: auto; align-items: center; gap: 12px; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; white-space: nowrap; }
+.strip-lamp { width: 6px; height: 6px; rotate: 45deg; background: var(--muted); }
+.strip-lamp-busy { background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: blink 0.8s steps(2) infinite; }
+.bar-group { display: flex; margin-left: 6px; align-items: center; gap: 6px; }
+.bar-window { margin-left: 8px; padding-left: 14px; border-left: 1px solid var(--line); }
+.win-button { display: grid; width: 38px; height: 32px; cursor: pointer; place-content: center; color: var(--muted); border: 1px solid transparent; transition: color 0.15s, border-color 0.15s; }
+.win-button:hover, .win-button[aria-pressed='true'] { color: var(--accent); border-color: color-mix(in oklab, var(--accent) 45%, transparent); }
+.win-close:hover { color: var(--danger); border-color: color-mix(in oklab, var(--danger) 55%, transparent); }
+@media (max-width: 1000px) { .strip-title, .strip-status { visibility: hidden; } }
 
-/* Start-up: the links are drawn, then the screen clears. It never blocks a click. */
-.boot { position: fixed; inset: 0; z-index: 50; display: grid; place-content: center; justify-items: center; gap: 14px; background: var(--bg); pointer-events: none; animation: boot-out 0.35s ease-in 0.95s forwards; }
-.boot-bar { width: 220px; height: 8px; padding: 2px; border: 1px solid color-mix(in oklab, var(--accent) 55%, transparent); border-radius: 5px 0; corner-shape: bevel; }
-.boot-bar > span { display: block; height: 100%; background: var(--accent); transform-origin: left; mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 11px); animation: boot-fill 0.9s ease-out both; }
+/* The reactor: a doughnut sliced into the three studios, wrapped in curved menus. */
+.reactor { position: fixed; inset: 0; padding-top: 52px; z-index: 14; display: grid; place-content: center; overflow: hidden; visibility: hidden; opacity: 0; transition: opacity 0.22s, visibility 0.22s; }
+.strip { color: var(--text); }
+.reactor { --grid: oklch(0.8 0.12 var(--hue) / 0.07); color: var(--accent); background: linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 32px 32px, linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 32px 32px, radial-gradient(circle, color-mix(in oklab, var(--accent) 13%, var(--bg)), var(--bg) 64%); }
+:root[data-theme='light'] .reactor { --grid: oklch(0.45 0.1 var(--hue) / 0.09); }
+.reactor-open { visibility: visible; opacity: 1; }
+.reactor-ring { font-family: Bahnschrift, 'DIN Alternate', Ubuntu, 'Noto Sans', system-ui, sans-serif; }
+.reactor-ring { position: relative; width: min(calc(100vw - 32px), calc(100vh - 68px)); aspect-ratio: 1; container-type: inline-size; scale: 1.2; pointer-events: none; transition: scale 0.45s cubic-bezier(0.2, 1.1, 0.4, 1); }
+.reactor-spread { scale: 1; }
+.reactor-art { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.reactor-art circle { transform-origin: 0 0; }
+.reactor-art .idle { transition: opacity 0.25s; }
+.reactor-spread .idle { opacity: 0; }
+.reactor-art .spin-cw { animation: spin linear infinite; }
+.reactor-art .spin-ccw { animation: spin linear infinite reverse; }
+.reactor-art .pulse { animation: reactor-pulse 2.6s ease-out infinite; }
+.board { transition: opacity 0.25s; }
+.reactor-spread .board { opacity: 0.35; }
+.trace { stroke-width: 1.3; opacity: 0.28; }
+.pad { fill: var(--bg); stroke-width: 1.5; opacity: 0.7; }
+.trace-pulse { stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 5 95; filter: drop-shadow(0 0 4px var(--accent)); animation: trace 3s linear infinite; }
+.trace-in { animation-direction: reverse; }
+@keyframes trace { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+.sector { position: absolute; inset: 0; cursor: pointer; color: var(--accent); outline: none; }
+.sector > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.sector .shape { fill: color-mix(in oklab, var(--accent) 7%, var(--solid)); stroke: color-mix(in oklab, var(--accent) 50%, transparent); stroke-width: 1.2; transition: fill 0.18s, stroke 0.18s; }
+.sector:hover .shape, .sector:focus-visible .shape { fill: color-mix(in oklab, var(--accent) 24%, var(--solid)); stroke: var(--accent); }
+.sector:focus-visible .shape { stroke-width: 3; }
+.reactor-open .sector { pointer-events: auto; }
+/* The slices fly out from the core as the reactor opens. */
+.slice { opacity: 0; scale: 0.7; rotate: -40deg; transition: opacity 0.3s, scale 0.45s cubic-bezier(0.2, 1.3, 0.4, 1), rotate 0.5s cubic-bezier(0.2, 1.1, 0.4, 1), translate 0.25s; transition-delay: calc(var(--order) * 70ms); }
+.reactor-open .slice { opacity: 1; scale: 1; rotate: 0deg; }
+.reactor-open .slice:hover, .reactor-open .slice[aria-expanded='true'] { translate: calc(var(--dx) * 0.7%) calc(var(--dy) * 0.7%); transition-delay: 0s; }
+.slice[aria-expanded='true'] .shape { fill: color-mix(in oklab, var(--accent) 30%, var(--solid)); stroke: var(--accent); stroke-width: 2; }
+.slice-label { position: absolute; display: flex; translate: -50% -50%; flex-direction: column; align-items: center; gap: 0.35cqw; line-height: 1.15; white-space: nowrap; }
+/* Sized with the reactor, so a small window shrinks the words along with their slice. */
+.slice-icon { width: max(14px, 2.8cqw); height: max(14px, 2.8cqw); }
+/* Drawn in the reactor’s own units, so it shrinks with the slice. */
+.slice-name { fill: var(--text); font-size: 13px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; }
+/* Curved menus. */
+.ring-menu { visibility: hidden; }
+.ring-menu-open { visibility: visible; }
+.petal { opacity: 0; scale: 0.82; transition: opacity 0.22s, scale 0.3s cubic-bezier(0.2, 1.3, 0.4, 1); transition-delay: calc(var(--order) * 40ms); }
+.ring-menu-open .petal { opacity: 1; scale: 1; }
+.petal text { fill: var(--text); font-size: 14px; font-weight: 500; letter-spacing: 0.08em; }
+.petal-main .shape { fill: color-mix(in oklab, var(--accent) 38%, var(--solid)); stroke: var(--accent); }
+.petal-on .shape { stroke: var(--accent); stroke-width: 2; }
+.petal-current .shape { fill: color-mix(in oklab, var(--accent) 34%, var(--solid)); }
+.petal-cap .shape { fill: var(--solid); }
+.petal-cap text { fill: var(--accent); }
+@keyframes reactor-pulse { from { transform: scale(0.85); opacity: 0.8; } to { transform: scale(1.35); opacity: 0; } }
+@keyframes reactor-breathe { 50% { filter: drop-shadow(0 0 14px var(--accent)); scale: 1.1; } }
+
+/* Work in progress. */
+.loader { display: flex; align-items: center; gap: 10px; min-height: 30px; padding: 4px 16px; border-top: 1px solid var(--line); }
+.loader-reticle { width: 18px; height: 18px; flex-shrink: 0; border-radius: 50%; background: conic-gradient(var(--accent) 0 25%, transparent 0 50%, var(--accent) 0 75%, transparent 0); mask: radial-gradient(transparent 0 5px, #000 6px); animation: spin 0.8s linear infinite; }
+.loader-label { flex-shrink: 0; color: var(--accent); font-size: 10px; letter-spacing: 0.24em; animation: blink 1.2s steps(2) infinite; }
+.loader-track { height: 10px; flex: 1; overflow: hidden; border: 1px solid color-mix(in oklab, var(--accent) 40%, transparent); padding: 1px; mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 10px); }
+.loader-track > .sweep { display: block; width: 25%; height: 100%; background: linear-gradient(90deg, transparent, var(--accent)); }
+
+/* Start-up log. It never blocks a click. */
+.boot { position: fixed; inset: 0; z-index: 50; display: grid; place-content: center; justify-items: center; gap: 14px; color: var(--accent); background: linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 32px 32px, linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 32px 32px, var(--bg); pointer-events: none; animation: boot-out 0.35s ease-in 1.5s forwards; }
+.boot-core { position: relative; width: 240px; height: 240px; }
+.reactor-heart { position: absolute; left: 50%; top: 50%; translate: -50% -50%; color: var(--accent); filter: drop-shadow(0 0 8px var(--accent)); }
+.boot-core .reactor-heart { width: 24%; height: 24%; }
+.boot-arc { animation: boot-arc 1.4s ease-in-out both; filter: drop-shadow(0 0 5px var(--accent)); }
+.boot-label { margin: 0; font-size: 10px; letter-spacing: 0.5em; text-transform: uppercase; animation: blink 0.9s ease-in-out infinite; }
 
 /* Scrollbars: a lit rail. (The standard scrollbar-* properties would switch these off.) */
 ::-webkit-scrollbar { width: 9px; height: 9px; }
@@ -183,18 +325,19 @@ h1, h2, h3 { font-family: var(--font-display); }
 ::-webkit-scrollbar-thumb { border: 3px solid transparent; background: color-mix(in oklab, var(--accent) 35%, transparent) padding-box; }
 ::-webkit-scrollbar-thumb:hover { border-width: 2px; background-color: var(--accent); }
 
-/* Title bar, menus and window buttons. */
+/* The core button and what fans out of it. The window has no bar, so parts of the page drag it. */
 .drag { -webkit-app-region: drag; }
 .no-drag { -webkit-app-region: no-drag; }
-.titlebar { position: relative; z-index: 40; display: flex; flex-shrink: 0; align-items: stretch; height: 34px; margin: -12px -12px 0; border-bottom: 1px solid color-mix(in oklab, var(--accent) 28%, transparent); background: var(--solid); user-select: none; }
-.titlebar-rail { flex: 1; margin: 13px 18px; opacity: 0.35; background: repeating-linear-gradient(115deg, var(--accent) 0 2px, transparent 2px 8px); mask: linear-gradient(90deg, #000, transparent 45%, transparent 55%, #000); }
+.core { position: relative; display: grid; width: 36px; height: 36px; flex-shrink: 0; align-self: center; margin-left: 10px; place-items: center; cursor: pointer; color: var(--accent); }
+.core:hover, .core[aria-expanded='true'] { filter: drop-shadow(0 0 7px var(--accent)); }
+.core-rings { position: absolute; inset: 0; }
+.core-spin { transform-origin: center; animation: spin 24s linear infinite; }
+.core[aria-expanded='true'] .core-spin { animation-duration: 6s; }
+.core-busy .core-spin { animation-duration: 1.6s; }
 .menu-title { @apply cursor-pointer px-3 font-display text-xs tracking-wide text-muted; }
 .menu-title:hover:not(:disabled), .menu-title[aria-expanded='true'] { color: var(--accent); background: var(--raised); box-shadow: inset 0 -2px var(--accent); }
 .menu-title:disabled { opacity: 0.4; cursor: default; }
 .menu { position: absolute; left: 0; top: 100%; z-index: 41; min-width: 15rem; padding: 4px; border: 1px solid color-mix(in oklab, var(--accent) 55%, transparent); border-radius: 0 0 14px 0; corner-shape: bevel; background: var(--solid); box-shadow: 0 18px 44px rgb(0 0 0 / 0.45); }
-.win-button { @apply grid w-11 cursor-pointer place-content-center text-muted transition-colors; }
-.win-button:hover { color: var(--accent); background: var(--raised); box-shadow: inset 0 -2px var(--accent); }
-.win-close:hover { color: var(--danger); box-shadow: inset 0 -2px var(--danger); }
 
 .tooltip { position: fixed; z-index: 60; max-width: 22rem; pointer-events: none; padding: 3px 10px; border: 1px solid color-mix(in oklab, var(--accent) 55%, transparent); border-radius: 7px 0; corner-shape: bevel; background: var(--solid); color: var(--text); font-size: 12px; box-shadow: 0 0 16px -6px var(--accent); }
 
@@ -227,12 +370,12 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
 @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(400%); } }
 @keyframes spin { to { transform: rotate(360deg); } }
-@keyframes packet { from { transform: translateX(78px); opacity: 0; } 15%, 85% { opacity: 1; } to { transform: translateX(340px); opacity: 0; } }
-@keyframes boot-fill { from { transform: scaleX(0); } }
+@keyframes boot-arc { from { stroke-dashoffset: 100; } }
+@keyframes blink { 50% { opacity: 0.45; } }
 @keyframes boot-out { to { opacity: 0; visibility: hidden; } }
 .rise { animation: rise 0.22s ease-out; }
 .sweep { animation: sweep 1.2s linear infinite; }
 @media (prefers-reduced-motion: reduce) {
-  .rise, .sweep, .turn, .turn-back, .packet, .boot-bar > span { animation: none; }
-  .packet, .boot { display: none; }
+  .rise, .sweep, .scene-beam, .loader-reticle, .loader-label, .strip-lamp-busy, .turn, .turn-back, .core-spin, .reactor-art .spin-cw, .reactor-art .spin-ccw, .reactor-art .pulse, .trace-pulse, .reactor-heart, .boot-arc, .boot-label { animation: none; }
+  .boot, .scene-beam, .flow { display: none; }
 }

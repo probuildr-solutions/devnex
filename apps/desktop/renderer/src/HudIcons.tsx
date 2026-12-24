@@ -2,12 +2,12 @@
 export type Studio = 'data' | 'api' | 'ssh'
 
 const PATHS: Record<Studio, string> = {
-  // Stacked tables.
-  data: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3Zm0 0v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
-  // A request going out and a response coming back.
-  api: 'M3 8h15M14 4l4 4-4 4M21 16H6M10 12l-4 4 4 4',
-  // A rack.
-  ssh: 'M3 4h18v7H3zM3 13h18v7H3zM7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6',
+  // Stacked plates.
+  data: 'M12 3l8 3.5-8 3.5-8-3.5zM4 11.5l8 3.5 8-3.5M4 16.5l8 3.5 8-3.5',
+  // Two nodes, one link out and one back.
+  api: 'M3.5 6.5L6 4l2.5 2.5L6 9zM15.5 17.5L18 15l2.5 2.5L18 20zM8.5 6.5H15l3 3V15M15.5 17.5H9l-3-3V9',
+  // A folder holding a prompt.
+  ssh: 'M3 5h6l2 2.5h10V19H3zM7 11l3 2.5L7 16M12.5 16H17',
 }
 
 export function StudioIcon({ studio, className }: { studio: Studio; className?: string }) {

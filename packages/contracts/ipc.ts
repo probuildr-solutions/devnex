@@ -82,6 +82,10 @@ export interface DevNexApi {
   saveAiSettings(input: AiSettingsInput): Promise<AiSettings>
   deleteAiSettings(): Promise<void>
   /** Puts text on the clipboard, whether or not the window has focus. */
+  /** Listens on the microphone for these phrases until voiceStop; results arrive as voice events. */
+  voiceStart(phrases: string[]): Promise<void>
+  voicePhrases(phrases: string[]): Promise<void>
+  voiceStop(): Promise<void>
   /** Drives the app's own title bar and menus. */
   windowControl(action: WindowAction): Promise<{ maximized: boolean }>
   copyText(text: string): Promise<void>
@@ -147,7 +151,7 @@ export const WINDOW_ACTIONS = ['state', 'minimize', 'toggleMaximize', 'close', '
 export type WindowAction = (typeof WINDOW_ACTIONS)[number]
 
 export const CHANNELS: (keyof DevNexApi)[] = [
-  'windowControl',
+  'windowControl', 'voiceStart', 'voicePhrases', 'voiceStop',
   'listProfiles', 'saveProfile', 'deleteProfile', 'testProfile', 'connect', 'disconnect',
   'databases', 'tables', 'columns', 'query', 'cancel', 'transaction', 'history', 'exportData', 'importData', 'runSqlFile', 'cancelJob',
   'copyText', 'getAiSettings', 'saveAiSettings', 'deleteAiSettings', 'prepareAi', 'prepareApiAi', 'prepareSchemaAi', 'prepareFollowUpAi', 'prepareSocketAi', 'askAi', 'cancelAi',

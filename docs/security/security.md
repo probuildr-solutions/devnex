@@ -51,3 +51,7 @@ and have no network access under the renderer's content security policy.
 
 `npm audit` (16 December 2026) reports high severity advisories for `tar` 7, used by `electron-builder` at
 packaging time. It is not part of the shipped app. Upgrade `electron-builder` when it moves to tar 8.
+
+## Voice commands
+
+The microphone is used only while voice commands are on. Speech is recognized on this computer by Windows; audio is not stored or sent. Phrases reach the recognizer over stdin, never as script text, and voice cannot delete, confirm a question or approve a risky statement. See `docs/design/current.md`.

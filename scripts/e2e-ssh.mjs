@@ -95,9 +95,11 @@ try {
   }
   await new Promise((r) => (socket.onopen = r))
   await until('window loaded', `!!document.querySelector('h1')`)
+  await click('[data-studio=ssh]')
+  await click('[data-open=ssh]')
+  await click('[title="Side panel"]')
   // Answers the app's own confirmation box.
   await evaluate("new MutationObserver(() => document.querySelector('[data-confirm]')?.click()).observe(document.body, { childList: true, subtree: true })")
-  await click('[data-studio=ssh]')
   await click('[title="New SSH server"]')
   await set('[aria-label="Server name"]', 'E2E box')
   await set('[aria-label=Host]', '127.0.0.1')
@@ -174,6 +176,7 @@ try {
 
   if (process.env.DEVNEX_TUNNEL_DB) {
     await click('[data-studio=data]')
+    await click('[data-open=data]')
     await click('[title="New connection"]')
     const field = (label, value) =>
       evaluate(`(() => {

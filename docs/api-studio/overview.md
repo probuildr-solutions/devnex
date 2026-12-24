@@ -1,6 +1,6 @@
 # API Studio
 
-Switch with **Data | API** in the header. Requests and responses are cards in the same stream as queries.
+Switch with **Data | API** in the reactor. Requests and responses are cards in the same stream as queries.
 
 - **Composer:** method, URL, headers (one `Name: value` per line, `#` disables), body (JSON, text,
   urlencoded form), bearer, basic or API key auth (sent as a header or a query parameter), redirect and TLS options. Enter in the URL or Ctrl+Enter sends.
@@ -77,6 +77,19 @@ replaces the request being edited: method, URL, headers, body, bearer or basic c
 Credentials in the pasted command land in the composer as typed, so saving the request blanks them as
 usual.
 
+## OpenAPI import
+
+**Import…** also reads an OpenAPI 3 or Swagger 2 description, in **JSON only** (convert YAML first).
+
+- One request per operation, grouped by its first tag.
+- Path parameters and required query and header parameters become `{{variables}}`; optional ones are
+  left out. JSON and form bodies are filled with the file's examples, or placeholders from the schema.
+- Sign-in becomes `{{token}}`, `{{username}}`/`{{password}}`, `{{apiKey}}` or OAuth 2 with
+  `{{clientId}}`/`{{clientSecret}}`. Set the ones you need in an environment.
+- Only references inside the file are followed; nothing is fetched.
+- The file decides where requests go. The import message lists the hosts: check them before sending,
+  because your variables are filled into what you send there.
+
 ## Collections
 
 **Import…** in the Atlas reads a Postman collection (version 2.0 or 2.1); **⭳** beside a collection
@@ -106,5 +119,5 @@ Engines: [HTTP](../../native/protocol-engines/http/README.md),
 ## Still to do
 
 JWT tools, global variables, nested folders, scripts, running a sequence of requests,
-response comparison, import of OpenAPI and HAR files, more code generation targets, and
+response comparison, YAML OpenAPI files, import of HAR files, more code generation targets, and
 checks on WebSocket messages.
