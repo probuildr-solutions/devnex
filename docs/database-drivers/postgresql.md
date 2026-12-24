@@ -32,4 +32,4 @@ Contract: `packages/contracts/driver.ts`. Code: `native/database-drivers/postgre
 
 ## Tested against
 
-PostgreSQL 18.7 (`postgres:18-alpine`), including TLS. CI is set up to run 15, 16 and 18.
+PostgreSQL 18.7 (`postgres:18-alpine`), including TLS. CI, removed for now, ran 15, 16 and 18.

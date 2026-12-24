@@ -14,7 +14,7 @@
 | AI provider setup and SQL assistance | [Done, first version](../ai/overview.md) |
 | Schema-aware completion in the SQL editor | Done, see below |
 | SQL, JSON and CSV import and export | [Done, first version](../database-drivers/import-export.md) |
-| Cross-platform build validation | Done: CI builds, tests and starts the app on Windows, Linux and macOS |
+| Cross-platform build validation | CI removed for now. It last built and started the app on Windows and Linux; macOS not confirmed on recent commits |
 
 ## API Studio
 
@@ -39,7 +39,7 @@
 
 ## Remaining MVP (plan section 11.1), in suggested order
 
-1. Password saving on macOS and Linux, and the UI tests in CI: set up, to be confirmed by a CI run
+1. Password saving on macOS (it passed on Linux), and restoring CI, which is removed for now
 2. API Studio: the rest of [the list](../api-studio/overview.md) (chaining, OpenAPI import)
 3. Prepared statements and editable results
 4. Application shell: settings, notifications, resizable Atlas
