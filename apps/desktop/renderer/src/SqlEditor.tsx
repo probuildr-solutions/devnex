@@ -5,11 +5,26 @@ import { Compartment, Prec } from '@codemirror/state'
 import { MySQL, PostgreSQL, sql } from '@codemirror/lang-sql'
 import { oneDark } from '@codemirror/theme-one-dark'
 
-export function SqlEditor({ value, engine, dark, onChange, onRun }: {
+type Schema = { database: string; tables: Record<string, string[]> } | undefined
+
+const language = (engine: 'mysql' | 'postgresql', schema: Schema) =>
+  sql({
+    dialect: engine === 'postgresql' ? PostgreSQL : MySQL,
+    upperCaseKeywords: true,
+    // Tables are known as database.table; unqualified names resolve to the chosen database.
+    ...(schema && {
+      defaultSchema: schema.database,
+      schema: Object.fromEntries(Object.entries(schema.tables).map(([t, cols]) => [`${schema.database}.${t}`, cols])),
+    }),
+  })
+
+export function SqlEditor({ value, engine, dark, schema, onChange, onRun }: {
   value: string
   /** Fixed for the lifetime of the editor. */
   engine: 'mysql' | 'postgresql'
   dark: boolean
+  /** Names offered by completion: tables of the chosen database, with their columns. */
+  schema?: { database: string; tables: Record<string, string[]> }
   onChange(value: string): void
   /** Receives the selection when there is one, otherwise the whole document. */
   onRun(sql: string): void
@@ -17,6 +32,7 @@ export function SqlEditor({ value, engine, dark, onChange, onRun }: {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView>(undefined)
   const theme = useRef(new Compartment())
+  const dialect = useRef(new Compartment())
   const handlers = useRef({ onChange, onRun })
   handlers.current = { onChange, onRun }
 
@@ -32,7 +48,7 @@ export function SqlEditor({ value, engine, dark, onChange, onRun }: {
       extensions: [
         Prec.highest(keymap.of([{ key: 'Mod-Enter', run }])),
         basicSetup,
-        sql({ dialect: engine === 'postgresql' ? PostgreSQL : MySQL, upperCaseKeywords: true }),
+        dialect.current.of(language(engine, schema)),
         theme.current.of(dark ? oneDark : []),
         EditorView.updateListener.of((u) => u.docChanged && handlers.current.onChange(u.state.doc.toString())),
       ],
@@ -41,6 +57,10 @@ export function SqlEditor({ value, engine, dark, onChange, onRun }: {
     return () => view.current?.destroy()
     // The editor owns its document; the parent remounts it (by key) per tab.
   }, [])
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: dialect.current.reconfigure(language(engine, schema)) })
+  }, [engine, schema])
 
   useEffect(() => {
     view.current?.dispatch({ effects: theme.current.reconfigure(dark ? oneDark : []) })

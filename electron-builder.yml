@@ -10,8 +10,11 @@ asarUnpack:
 npmRebuild: false
 win:
   target: nsis
+  icon: assets/icon.ico
 mac:
   target: dmg
+  icon: assets/icon.png
 linux:
   target: [deb, rpm, AppImage, tar.gz]
   category: Development
+  icon: assets/icon.png

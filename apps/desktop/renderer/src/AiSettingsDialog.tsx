@@ -1,3 +1,4 @@
+import { confirmAction } from './confirm.tsx'
 import { useEffect, useState, type FormEvent } from 'react'
 import { AI_KINDS, type AiSettings } from '../../../../packages/contracts/ai.ts'
 import { api } from './api.ts'
@@ -35,7 +36,7 @@ export function AiSettingsDialog({ onClose, onSaved }: { onClose(): void; onSave
     api.saveAiSettings({ kind, baseUrl, model, ...(apiKey && { apiKey }) }).then(onSaved, fail)
   }
   const remove = () => {
-    if (window.confirm('Remove the AI provider and its saved key?')) api.deleteAiSettings().then(onSaved, fail)
+    void confirmAction('Remove the AI provider and its saved key?', 'Remove').then((yes) => { if (yes) api.deleteAiSettings().then(onSaved, fail) })
   }
 
   return (

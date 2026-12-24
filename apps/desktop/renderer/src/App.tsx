@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { confirmAction } from './confirm.tsx'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ConnectionStatus } from '../../../../packages/contracts/driver.ts'
 import type { Server } from '../../../../packages/contracts/ssh.ts'
 import type { AiPreview } from '../../../../packages/contracts/ai.ts'
@@ -8,6 +9,10 @@ import { AiCard, type AiRun } from './AiCard.tsx'
 import { AiSettingsDialog } from './AiSettingsDialog.tsx'
 import { AnalyseSchemaDialog, type Analysing } from './AnalyseSchemaDialog.tsx'
 import { api } from './api.ts'
+import { StudioIcon } from './HudIcons.tsx'
+import { Backdrop, Boot, NexusDial } from './Nexus.tsx'
+import { ConfirmHost } from './confirm.tsx'
+import { TitleBar, type MenuSpec } from './TitleBar.tsx'
 import { AskAiDialog, type Asking, type AiTask } from './AskAiDialog.tsx'
 import { ApiAtlas } from './ApiAtlas.tsx'
 import { Atlas } from './Atlas.tsx'
@@ -28,6 +33,7 @@ import { applySocketEvents, isLive, type SocketRun } from './socket-run.ts'
 import { RemoteAtlas } from './RemoteAtlas.tsx'
 import { ServerDialog } from './ServerDialog.tsx'
 import { SqlEditor } from './SqlEditor.tsx'
+import { useCompletionSchema } from './useCompletionSchema.ts'
 import { TerminalCard, type SshRun } from './TerminalCard.tsx'
 import { disposeTerminal } from './terminals.ts'
 import { TunnelCard, type TunnelRun } from './TunnelCard.tsx'
@@ -56,6 +62,7 @@ export function App() {
   const [tunnelDialog, setTunnelDialog] = useState(false)
   const [asking, setAsking] = useState<Asking>()
   const [aiSetup, setAiSetup] = useState(false)
+  const [schemaVersion, setSchemaVersion] = useState(0)
   const [debugging, setDebugging] = useState<HttpRun | SocketRun>()
   const [following, setFollowing] = useState<AiRun>()
   const [analysing, setAnalysing] = useState<Analysing>()
@@ -180,12 +187,15 @@ export function App() {
 
   const remove = (profile: Profile) =>
     attempt(profile.name, async () => {
-      if (!window.confirm(`Delete the connection "${profile.name}" and its saved password?`)) return
+      if (!(await confirmAction(`Delete the connection "${profile.name}" and its saved password?`))) return
       await api.deleteProfile(profile.id)
       forget(profile.id)
       if (activeId === profile.id) setActiveId(undefined)
       await refresh()
     })
+
+  const names = useCompletionSchema(connected[activeId ?? ''] ? activeId : undefined, database, schemaVersion)
+  const completion = useMemo(() => (database ? { database, tables: names } : undefined), [database, names])
 
   const run = async (sql: string) => {
     if (!active || !status) return say('Connect to a server before running a query.', true)
@@ -200,6 +210,8 @@ export function App() {
     try {
       const result = await api.query({ connectionId: active.id, executionId: id, sql, database })
       patchRun(id, result ? { status: 'done', result } : { status: 'declined' })
+      // New or dropped tables and columns should show up in completion.
+      if (/^\s*(create|alter|drop|rename)\b/i.test(sql)) setSchemaVersion((v) => v + 1)
     } catch (e) {
       const message = (e as Error).message
       patchRun(id, { status: 'error', error: message })
@@ -325,15 +337,66 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [])
 
+  const liveRuns = (kind: StreamRun['kind']) => runs.filter((r) => r.kind === kind && isLive(r)).length
+
+  const edit = (action: 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll' | 'zoomIn' | 'zoomOut' | 'zoomReset' | 'fullScreen' | 'close') => () => void api.windowControl(action)
+  const menus: MenuSpec[] = [
+    { name: 'File', items: [
+      { label: 'New database connection', run: () => { setStudio('data'); setDialog({}) } },
+      { label: 'New environment', run: () => { setStudio('api'); setEnvDialog({}) } },
+      { label: 'New request', run: () => { setStudio('api'); apiStudio.clear() } },
+      { label: 'New SSH server', run: () => { setStudio('ssh'); setServerDialog({}) } },
+      null,
+      { label: 'Run SQL file…', run: () => { setStudio('data'); runFile() } },
+      { label: 'SSH tunnels', run: () => { setStudio('ssh'); setTunnelDialog(true) } },
+      { label: 'AI provider settings', run: () => setAiSetup(true) },
+      null,
+      { label: 'Exit', run: edit('close') },
+    ] },
+    { name: 'Edit', items: [
+      { label: 'Undo', keys: 'Ctrl Z', run: edit('undo') },
+      { label: 'Redo', keys: 'Ctrl Y', run: edit('redo') },
+      null,
+      { label: 'Cut', keys: 'Ctrl X', run: edit('cut') },
+      { label: 'Copy', keys: 'Ctrl C', run: edit('copy') },
+      { label: 'Paste', keys: 'Ctrl V', run: edit('paste') },
+      { label: 'Select all', keys: 'Ctrl A', run: edit('selectAll') },
+    ] },
+    { name: 'View', items: [
+      { label: 'Data', run: () => setStudio('data') },
+      { label: 'API', run: () => setStudio('api') },
+      { label: 'Servers', run: () => setStudio('ssh') },
+      null,
+      { label: 'Command palette', keys: 'Ctrl K', run: () => setPalette(true) },
+      { label: 'Toggle Atlas', keys: 'Ctrl B', run: () => setAtlas((a) => !a) },
+      { label: 'Toggle light or dark', run: () => setDark((d) => !d) },
+      null,
+      { label: 'Zoom in', run: edit('zoomIn') },
+      { label: 'Zoom out', run: edit('zoomOut') },
+      { label: 'Reset zoom', run: edit('zoomReset') },
+      { label: 'Full screen', run: edit('fullScreen') },
+    ] },
+    { name: 'Run', items: [
+      { label: 'Run query', keys: 'Ctrl Enter', run: () => { setStudio('data'); void run(draft.sql) } },
+      { label: 'Begin transaction', run: () => void tx('begin') },
+      { label: 'Commit', run: () => void tx('commit') },
+      { label: 'Rollback', run: () => void tx('rollback') },
+      null,
+      { label: 'Clear finished runs', run: () => setRuns((all) => all.filter((r) => r.status === 'running')) },
+    ] },
+  ]
+
   return (
     <div className="flex h-full flex-col gap-3 p-3">
+      <TitleBar menus={menus} locked={!!(dialog || envDialog || serverDialog || tunnelDialog || aiSetup || asking || following || debugging || analysing || importing || palette)} />
+      <ConfirmHost />
+      <Boot />
+      <Backdrop studio={studio} busy={runs.some((r) => r.status === 'running' || r.status === 'connecting')} />
       <header className="glass relative z-10 flex shrink-0 items-center gap-3 px-4 py-2">
-        <h1 className="m-0 text-base font-bold tracking-tight">
-          Dev<span className="text-accent">Nex</span>
-        </h1>
-        <div className="flex shrink-0 rounded-full border border-line p-0.5" role="group" aria-label="Studio">
+        <div className="flex shrink-0 gap-1 rounded-full border border-line p-0.5" role="group" aria-label="Studio">
           {(['data', 'api', 'ssh'] as const).map((s) => (
-            <button key={s} data-studio={s} aria-pressed={studio === s} className={`cursor-pointer rounded-full px-3 py-0.5 ${studio === s ? 'bg-accent font-semibold text-on-accent' : 'text-muted'}`} onClick={() => setStudio(s)}>
+            <button key={s} data-studio={s} aria-pressed={studio === s} className="studio-tab" onClick={() => setStudio(s)}>
+              <StudioIcon studio={s} className="size-3.5" />
               {s === 'api' ? 'API' : s === 'ssh' ? 'Servers' : 'Data'}
             </button>
           ))}
@@ -427,8 +490,13 @@ export function App() {
         <main className="flex min-w-0 flex-1 flex-col gap-3">
           <div ref={stream} className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto" aria-label="Run stream">
             {runs.length === 0 && (
-              <div className="m-auto max-w-sm text-center">
-                <p className="m-0 text-2xl font-semibold tracking-tight">{studio === 'api' ? 'Send something.' : studio === 'ssh' ? 'Open a shell.' : status ? 'The stream is clear.' : 'Pick a server to begin.'}</p>
+              <div className="m-auto w-full max-w-md text-center">
+                <NexusDial
+                  studio={studio}
+                  counts={{ data: Object.keys(connected).length, api: liveRuns('ws'), ssh: liveRuns('ssh') + liveRuns('tunnel') }}
+                  onSelect={setStudio}
+                />
+                <p className="m-0 mt-2 font-display text-2xl uppercase tracking-[0.1em]">{studio === 'api' ? 'Send something.' : studio === 'ssh' ? 'Open a shell.' : status ? 'The stream is clear.' : 'Pick a server to begin.'}</p>
                 <p className="text-muted">
                   {studio === 'ssh'
                     ? sshStudio.servers.length ? 'Choose a server at the top.' : 'Press “+ Server” to add an SSH server.'
@@ -443,7 +511,7 @@ export function App() {
               </div>
             )}
             {runs.map((r, i) => (
-              <div key={r.id} className={`shrink-0 ${i === 0 ? 'mt-auto' : ''}`}>
+              <div key={r.id} data-kind={r.kind} className={`shrink-0 ${i === 0 ? 'mt-auto' : ''}`}>
                 {r.kind === 'ai' ? (
                   <AiCard run={r} onFollowUp={() => setFollowing(r)} onUse={(sql) => { setStudio('data'); load(sql) }} onCancel={() => cancelAi(r.id)} onDismiss={() => dropRun(r.id)} />
                 ) : r.kind === 'job' ? (
@@ -506,7 +574,7 @@ export function App() {
               </div>
             )}
             <div className="px-2 pt-2">
-              <SqlEditor key={`${draft.version}-${active?.engine}`} engine={active?.engine ?? 'mysql'} value={draft.sql} dark={dark} onChange={(sql) => setDraft((d) => ({ ...d, sql }))} onRun={(sql) => void run(sql)} />
+              <SqlEditor key={`${draft.version}-${active?.engine}`} engine={active?.engine ?? 'mysql'} schema={completion} value={draft.sql} dark={dark} onChange={(sql) => setDraft((d) => ({ ...d, sql }))} onRun={(sql) => void run(sql)} />
             </div>
             <div className="flex items-center gap-2 px-3 pb-2 pt-1">
               {status && (
@@ -526,7 +594,7 @@ export function App() {
       </div>
 
       {notice && (
-        <div role="status" className={`rise fixed right-5 top-16 z-20 max-w-md rounded-xl border border-line bg-solid px-4 py-2 shadow-2xl ${notice.bad ? 'text-danger' : ''}`}>
+        <div role="status" className={`rise fixed right-5 top-24 z-20 max-w-md rounded-xl border border-line bg-solid px-4 py-2 shadow-2xl ${notice.bad ? 'text-danger' : ''}`}>
           {notice.text}
         </div>
       )}

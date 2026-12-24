@@ -82,6 +82,8 @@ export interface DevNexApi {
   saveAiSettings(input: AiSettingsInput): Promise<AiSettings>
   deleteAiSettings(): Promise<void>
   /** Puts text on the clipboard, whether or not the window has focus. */
+  /** Drives the app's own title bar and menus. */
+  windowControl(action: WindowAction): Promise<{ maximized: boolean }>
   copyText(text: string): Promise<void>
   /** Builds a request and returns it for review; nothing is sent until askAi. */
   prepareAi(input: AiPrepareInput): Promise<AiPreview>
@@ -137,7 +139,11 @@ export const SSH_EVENTS = 'devnex:ssh-events'
 
 export const DATA_EVENTS = 'devnex:data-events'
 
+export const WINDOW_ACTIONS = ['state', 'minimize', 'toggleMaximize', 'close', 'fullScreen', 'undo', 'redo', 'cut', 'copy', 'paste', 'selectAll', 'zoomIn', 'zoomOut', 'zoomReset'] as const
+export type WindowAction = (typeof WINDOW_ACTIONS)[number]
+
 export const CHANNELS: (keyof DevNexApi)[] = [
+  'windowControl',
   'listProfiles', 'saveProfile', 'deleteProfile', 'testProfile', 'connect', 'disconnect',
   'databases', 'tables', 'columns', 'query', 'cancel', 'transaction', 'history', 'exportData', 'importData', 'runSqlFile', 'cancelJob',
   'copyText', 'getAiSettings', 'saveAiSettings', 'deleteAiSettings', 'prepareAi', 'prepareApiAi', 'prepareSchemaAi', 'prepareFollowUpAi', 'prepareSocketAi', 'askAi', 'cancelAi',

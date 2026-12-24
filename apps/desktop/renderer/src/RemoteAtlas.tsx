@@ -1,4 +1,5 @@
 // The files of the active session, over SFTP, with transfers underneath.
+import { confirmAction } from './confirm.tsx'
 import { useCallback, useEffect, useState } from 'react'
 import type { Listing, RemoteEntry, Transfer } from '../../../../packages/contracts/ssh.ts'
 import { api } from './api.ts'
@@ -78,7 +79,7 @@ export function RemoteAtlas({ sessionId, title, transfers, onClear }: {
         <button
           type="button"
           className="ghost text-danger"
-          onClick={() => window.confirm(`Delete ${path} on the server?`) && act(api.removeRemote({ sessionId: sessionId!, path, directory: entry.kind === 'directory' }))}
+          onClick={async () => (await confirmAction(`Delete ${path} on the server?`)) && act(api.removeRemote({ sessionId: sessionId!, path, directory: entry.kind === 'directory' }))}
         >
           Delete
         </button>

@@ -1,3 +1,4 @@
+import { confirmAction } from './confirm.tsx'
 import { useState, type FormEvent } from 'react'
 import type { Server, ServerInput } from '../../../../packages/contracts/ssh.ts'
 import { api } from './api.ts'
@@ -16,8 +17,8 @@ export function ServerDialog({ server, onClose, onSaved }: { server?: Server; on
     e.preventDefault()
     api.saveServer({ ...form, secret: secret || undefined }).then(onSaved, fail)
   }
-  const remove = () => {
-    if (!server || !window.confirm(`Delete the server "${server.name}"?`)) return
+  const remove = async () => {
+    if (!server || !(await confirmAction(`Delete the server "${server.name}"?`))) return
     api.deleteServer(server.id).then(onSaved, fail)
   }
 

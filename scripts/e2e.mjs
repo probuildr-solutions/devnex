@@ -85,6 +85,17 @@ async function transfers() {
   await click('[data-database=devnex_e2e]')
   await until('its table appears', `!!document.querySelector('[title="Export items"]')`)
 
+  // Completion knows the tables of the chosen database and their columns.
+  const options = `[...document.querySelectorAll('.cm-tooltip-autocomplete [role=option]')].map((o) => o.textContent).join()`
+  await evaluate(`document.querySelector('.cm-content').focus()`)
+  await send('Input.insertText', { text: 'SELECT * FROM ite' })
+  await until('table names are offered', `/\\bitems\\b/.test(${options})`)
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+  await send('Input.insertText', { text: 'ms; SELECT items.' })
+  await until('column names are offered', `/\\bname\\b/.test(${options}) && /\\bid\\b/.test(${options})`)
+  await screenshot('completion')
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+
   const finished = (label, summary) =>
     until(label, `(() => {
       const card = [...document.querySelectorAll('[aria-label="Run stream"] article')].at(-1)
@@ -223,7 +234,8 @@ try {
   await screenshot('results')
   await click('[aria-label=Composer] button', 'History')
   await until('history recorded', `document.querySelector('[aria-label=History]')?.textContent.includes('LIMIT 100')`)
-  await evaluate('window.confirm = () => true')
+  // Answers the app's own confirmation box.
+  await evaluate("new MutationObserver(() => document.querySelector('[data-confirm]')?.click()).observe(document.body, { childList: true, subtree: true })")
   await click('[aria-label=History] button')
   await click('button', 'Begin transaction')
   await until('transaction banner shows', `document.body.textContent.includes('Transaction open')`)

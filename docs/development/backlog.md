@@ -12,6 +12,7 @@
 | Secure credential storage | Done; verified on Windows only |
 | Automated tests | Done |
 | AI provider setup and SQL assistance | [Done, first version](../ai/overview.md) |
+| Schema-aware completion in the SQL editor | Done, see below |
 | SQL, JSON and CSV import and export | [Done, first version](../database-drivers/import-export.md) |
 | Cross-platform build validation | Done: CI builds, tests and starts the app on Windows, Linux and macOS |
 
@@ -38,8 +39,13 @@
 
 1. Verify password saving on macOS and Linux, and run the UI test in CI
 2. API Studio: the rest of [the list](../api-studio/overview.md) (collection import/export, OAuth 2, chaining)
-3. Prepared statements, editable results, schema-aware completion
+3. Prepared statements and editable results
 4. Application shell: settings, notifications, resizable Atlas
 5. Signing, installers, icon and updates
 
 Everything in plan phases 8, 9 and 11 comes after the MVP.
+
+Completion in the SQL editor offers keywords plus the tables of the chosen database, with their columns
+after `table.`. Names load in the background when a database is chosen (up to 150 tables) and again after
+a CREATE, ALTER, DROP or RENAME runs. It does not look at which tables a statement uses, so columns of a
+table are offered only after `table.`, and aliases are not resolved.

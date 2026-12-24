@@ -1,5 +1,6 @@
 import { build } from 'esbuild'
 import { execFileSync } from 'node:child_process'
+import { copyFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 
@@ -21,4 +22,5 @@ for (const name of ['main', 'preload', 'db-host', 'http-host', 'ssh-host']) {
 }
 const vite = join(dirname(require.resolve('vite/package.json')), 'bin', 'vite.js')
 execFileSync(process.execPath, [vite, 'build'], { stdio: 'inherit' })
+for (const icon of ['icon.ico', 'icon.png']) copyFileSync(`assets/${icon}`, `dist/${icon}`)
 console.log('App bundles -> dist/')

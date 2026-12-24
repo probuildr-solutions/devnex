@@ -1,3 +1,4 @@
+import { confirmAction } from './confirm.tsx'
 import { useState, type FormEvent } from 'react'
 import type { Environment, EnvironmentInput } from '../../../../packages/contracts/http.ts'
 import { api } from './api.ts'
@@ -21,8 +22,8 @@ export function EnvironmentDialog({ environment, onClose, onSaved }: {
       .saveEnvironment({ id: environment?.id, name, variables: variables.filter((v) => v.name) })
       .then(onSaved, (x: Error) => setError(x.message))
   }
-  const remove = () => {
-    if (!environment || !window.confirm(`Delete the environment "${environment.name}" and its secrets?`)) return
+  const remove = async () => {
+    if (!environment || !(await confirmAction(`Delete the environment "${environment.name}" and its secrets?`))) return
     api.deleteEnvironment(environment.id).then(() => onSaved(), (x: Error) => setError(x.message))
   }
 

@@ -1,4 +1,5 @@
 // State and actions for API Studio. The stream itself belongs to App and is shared with queries.
+import { confirmAction } from './confirm.tsx'
 import { useCallback, useEffect, useState } from 'react'
 import type { Environment, HttpHistoryEntry, RequestSpec, SavedRequest, SocketEvent } from '../../../../packages/contracts/http.ts'
 import { parseCurl, toCurl } from '../../../../packages/core/curl.ts'
@@ -101,8 +102,8 @@ export function useApiStudio({ say, add, update, onSocket }: {
         reload()
       }, fail)
 
-  const remove = (saved: SavedRequest) => {
-    if (!window.confirm(`Delete the saved request "${saved.name}"?`)) return
+  const remove = async (saved: SavedRequest) => {
+    if (!(await confirmAction(`Delete the saved request "${saved.name}"?`))) return
     api.deleteRequest(saved.id).then(() => {
       if (draft.savedId === saved.id) change({ savedId: undefined })
       reload()

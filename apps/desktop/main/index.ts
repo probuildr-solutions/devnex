@@ -15,6 +15,7 @@ import type { KnownHostKey } from '../../../native/protocol-engines/ssh/transpor
 import { createAiServices, type StoredAi } from './ai-services.ts'
 import { createDataServices } from './data-services.ts'
 import { createServices } from './services.ts'
+import { confirmAction, controlWindow } from './window.ts'
 import { runSmoke } from './smoke.ts'
 
 const dist = join(__dirname, '..')
@@ -29,6 +30,7 @@ const smoke = !app.isPackaged && process.argv.includes('--smoke')
 const testFiles = app.isPackaged ? undefined : process.env.DEVNEX_TEST_FILES
 
 app.setName('DevNex')
+app.setAppUserModelId('com.devnex.ide')
 if (!app.isPackaged && process.env.DEVNEX_USER_DATA) app.setPath('userData', process.env.DEVNEX_USER_DATA)
 
 function createVault(userData: string): Vault {
@@ -50,7 +52,10 @@ function createWindow(): BrowserWindow {
     minWidth: 900,
     minHeight: 560,
     title: 'DevNex',
-    backgroundColor: '#0f1117',
+    // DevNex draws its own title bar, menus and window buttons.
+    frame: false,
+    icon: join(dist, process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
+    backgroundColor: '#040a12',
     show: false,
     webPreferences: {
       preload: join(dist, 'preload', 'index.cjs'),
@@ -62,6 +67,8 @@ function createWindow(): BrowserWindow {
   })
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.webContents.on('will-navigate', (event) => event.preventDefault())
+  // Developer tools stay reachable while there is no system menu to open them from.
+  if (!app.isPackaged) window.webContents.on('before-input-event', (_event, input) => { if (input.type === 'keyDown' && input.key === 'F12') window.webContents.toggleDevTools() })
   if (!smoke) window.once('ready-to-show', () => window.show())
   void window.loadFile(page)
   return window
@@ -70,7 +77,8 @@ function createWindow(): BrowserWindow {
 function start(): void {
   session.defaultSession.setPermissionRequestHandler((_c, _p, callback) => callback(false))
   session.defaultSession.setPermissionCheckHandler(() => false)
-  if (app.isPackaged) Menu.setApplicationMenu(null)
+  // macOS keeps its menu at the top of the screen, and needs it for the clipboard shortcuts.
+  if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
 
   const userData = app.getPath('userData')
   let window: BrowserWindow | undefined
@@ -91,12 +99,7 @@ function start(): void {
     vault,
     ssh,
     dialogs: {
-      async confirm(message, detail, action) {
-        const { response } = await dialog.showMessageBox(window!, {
-          type: 'warning', message, detail, buttons: ['Cancel', action], defaultId: 0, cancelId: 0,
-        })
-        return response === 1
-      },
+      confirm: (message, detail, action) => confirmAction(window!, message, detail, action),
       async pickKeyFile() {
         const { filePaths } = await dialog.showOpenDialog(window!, {
           title: 'Choose a private key', properties: ['openFile', 'showHiddenFiles'],
@@ -119,12 +122,7 @@ function start(): void {
     history: new JsonStore<HistoryEntry[]>(join(userData, 'history.json'), []),
     vault,
     host,
-    async confirm(message, detail) {
-      const { response } = await dialog.showMessageBox(window!, {
-        type: 'warning', message, detail, buttons: ['Cancel', 'Run statement'], defaultId: 0, cancelId: 0,
-      })
-      return response === 1
-    },
+    confirm: (message, detail) => confirmAction(window!, message, detail, 'Run statement'),
   })
 
   const environments = new JsonStore<Environment[]>(join(userData, 'environments.json'), [])
@@ -138,6 +136,7 @@ function start(): void {
       http,
     }),
     ...remote,
+    windowControl: async (action) => controlWindow(window!, action),
     async copyText(text) {
       clipboard.writeText(z.string().max(1_000_000).parse(text))
     },
@@ -154,10 +153,7 @@ function start(): void {
       dialogs: {
         async confirm(message, detail, action) {
           if (testFiles) return true
-          const { response } = await dialog.showMessageBox(window!, {
-            type: 'warning', message, detail, buttons: ['Cancel', action], defaultId: 0, cancelId: 0,
-          })
-          return response === 1
+          return confirmAction(window!, message, detail, action)
         },
         async pickExport(name) {
           if (testFiles) return join(testFiles, `${name}.${process.env.DEVNEX_TEST_FORMAT ?? 'csv'}`)

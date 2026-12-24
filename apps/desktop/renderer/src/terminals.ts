@@ -21,7 +21,7 @@ export function terminal(sessionId: string): Entry {
     fontSize: 13,
     scrollback: 5000,
     cursorBlink: true,
-    theme: { background: '#0b0d13', foreground: '#d8dbe4' },
+    theme: { background: '#050c14', foreground: '#d6eef7', cursor: '#5fdcff', selectionBackground: '#1d5a75' },
   })
   const fit = new FitAddon()
   term.loadAddon(fit)

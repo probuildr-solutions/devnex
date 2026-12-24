@@ -1,3 +1,4 @@
+import { confirmAction } from './confirm.tsx'
 import { useState, type FormEvent } from 'react'
 import type { Server, Tunnel, TunnelInput } from '../../../../packages/contracts/ssh.ts'
 import { api } from './api.ts'
@@ -41,7 +42,7 @@ export function TunnelDialog({ servers, tunnels, onStart, onChanged, onClose }: 
     }, fail)
   }
   const remove = (t: Tunnel) => {
-    if (window.confirm(`Delete the tunnel "${t.name}"?`)) api.deleteTunnel(t.id).then(onChanged, fail)
+    void confirmAction(`Delete the tunnel "${t.name}"?`).then((yes) => { if (yes) api.deleteTunnel(t.id).then(onChanged, fail) })
   }
 
   return (
