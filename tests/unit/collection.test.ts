@@ -11,6 +11,7 @@ describe('collections', () => {
       saved('List', { method: 'GET', url: '{{base}}/items?q=a b', headers: [['Accept', 'application/json']], auth: { type: 'bearer', token: '{{token}}' }, assertions: [{ type: 'status', target: '', op: '==', value: '200' }] }),
       saved('Create', { method: 'POST', url: 'http://x.test/items', body: '{"a":1}', bodyType: 'json', auth: { type: 'apikey', name: 'X-Key', value: '{{key}}', in: 'query' }, verifyTls: false }),
       saved('Sign in', { method: 'POST', url: 'http://x.test/login', body: 'user=a%40b&scope=read%20write', bodyType: 'form', auth: { type: 'basic', username: 'u', password: '{{p}}' }, followRedirects: false }),
+      saved('Machine', { method: 'GET', url: 'http://x.test', auth: { type: 'oauth2', grant: 'client_credentials', tokenUrl: '{{base}}/token', clientId: 'app', clientSecret: '{{s}}', scope: 'read', clientAuth: 'body' } }),
     ]
     const back = fromCollection(toCollection('Shop', requests))
     expect(back.notes).toEqual([])

@@ -2,13 +2,17 @@
 import { format, parse } from '../../../../packages/core/assertions.ts'
 import type { RequestSpec } from '../../../../packages/contracts/http.ts'
 
+export type OAuthDraft = Omit<Extract<RequestSpec['auth'], { type: 'oauth2' }>, 'type'>
+const emptyOAuth: OAuthDraft = { grant: 'client_credentials', tokenUrl: '', authUrl: '', clientId: '', clientSecret: '', scope: '', clientAuth: 'header', redirectPort: 0 }
+
 export interface HttpDraft {
   method: RequestSpec['method']
   url: string
   headers: string
   body: string
   bodyType: RequestSpec['bodyType']
-  auth: 'none' | 'bearer' | 'basic' | 'apikey'
+  auth: RequestSpec['auth']['type']
+  oauth: OAuthDraft
   keyName: string
   keyValue: string
   keyIn: 'header' | 'query'
@@ -27,7 +31,7 @@ export interface HttpDraft {
 
 export const emptyDraft: HttpDraft = {
   method: 'GET', url: '', headers: '', body: '', bodyType: 'none', auth: 'none', token: '', username: '', password: '',
-  keyName: '', keyValue: '', keyIn: 'header',
+  keyName: '', keyValue: '', keyIn: 'header', oauth: emptyOAuth,
   followRedirects: true, verifyTls: true, checks: '', name: '', collection: '',
 }
 
@@ -45,6 +49,7 @@ export function toSpec(draft: HttpDraft): RequestSpec {
     draft.auth === 'bearer' ? { type: 'bearer', token: draft.token }
     : draft.auth === 'basic' ? { type: 'basic', username: draft.username, password: draft.password }
     : draft.auth === 'apikey' ? { type: 'apikey', name: draft.keyName, value: draft.keyValue, in: draft.keyIn }
+    : draft.auth === 'oauth2' ? { type: 'oauth2', ...draft.oauth }
     : { type: 'none' }
   const { method, url, body, bodyType, followRedirects, verifyTls } = draft
   return { method, url, headers, body, bodyType, auth, followRedirects, verifyTls, assertions: parse(draft.checks).assertions }
@@ -52,8 +57,14 @@ export function toSpec(draft: HttpDraft): RequestSpec {
 
 export function fromSpec(spec: RequestSpec, saved?: { id: string; name: string; collection: string }): HttpDraft {
   const { auth } = spec
+  let oauth = emptyOAuth
+  if (auth.type === 'oauth2') {
+    const { type: _, ...settings } = auth
+    oauth = settings
+  }
   return {
     ...emptyDraft,
+    oauth,
     method: spec.method, url: spec.url, body: spec.body, bodyType: spec.bodyType,
     followRedirects: spec.followRedirects, verifyTls: spec.verifyTls,
     // Requests saved before checks existed have none.

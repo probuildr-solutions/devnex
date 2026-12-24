@@ -25,6 +25,14 @@ function readAuth(raw: unknown, notes: Set<string>): RequestSpec['auth'] {
   if (type === 'bearer') return { type, token: get('token') }
   if (type === 'basic') return { type, username: get('username'), password: get('password') }
   if (type === 'apikey' && get('key')) return { type, name: get('key'), value: get('value'), in: get('in') === 'query' ? 'query' : 'header' }
+  const grant = get('grant_type') || 'authorization_code'
+  if (type === 'oauth2' && ['client_credentials', 'authorization_code', 'authorization_code_with_pkce'].includes(grant)) {
+    return {
+      type, grant: grant === 'client_credentials' ? grant : 'authorization_code', tokenUrl: get('accessTokenUrl'), authUrl: get('authUrl'),
+      clientId: get('clientId'), clientSecret: get('clientSecret'), scope: get('scope'),
+      clientAuth: get('client_authentication') === 'body' ? 'body' : 'header', redirectPort: 0,
+    }
+  }
   if (type && type !== 'noauth') notes.add(`${type} authentication is not supported`)
   return { type: 'none' }
 }
@@ -106,6 +114,16 @@ function writeAuth(auth: RequestSpec['auth']): Json | undefined {
   if (auth.type === 'bearer') return { type: 'bearer', bearer: settings({ token: auth.token }) }
   if (auth.type === 'basic') return { type: 'basic', basic: settings({ username: auth.username, password: auth.password }) }
   if (auth.type === 'apikey') return { type: 'apikey', apikey: settings({ key: auth.name, value: auth.value, in: auth.in }) }
+  if (auth.type === 'oauth2') {
+    return {
+      type: 'oauth2',
+      oauth2: settings({
+        grant_type: auth.grant === 'client_credentials' ? auth.grant : 'authorization_code_with_pkce',
+        accessTokenUrl: auth.tokenUrl, authUrl: auth.authUrl, clientId: auth.clientId, clientSecret: auth.clientSecret,
+        scope: auth.scope, client_authentication: auth.clientAuth,
+      }),
+    }
+  }
   return undefined
 }
 

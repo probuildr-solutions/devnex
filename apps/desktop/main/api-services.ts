@@ -10,6 +10,7 @@ import {
 import type { DevNexApi } from '../../../packages/contracts/ipc.ts'
 import type { JsonStore } from '../../../packages/core/profile-store.ts'
 import type { Vault } from '../../../packages/core/vault.ts'
+import type { OAuth, OAuthSettings } from './oauth.ts'
 
 export interface ApiDeps {
   requests: JsonStore<SavedRequest[]>
@@ -17,6 +18,7 @@ export interface ApiDeps {
   httpHistory: JsonStore<HttpHistoryEntry[]>
   vault: Vault
   http: { call<T>(method: string, params: unknown): Promise<T> }
+  oauth: OAuth
   /** File dialogs; each resolves to null when cancelled. */
   files: { pickImport(): Promise<string | null>; pickExport(name: string): Promise<string | null> }
 }
@@ -41,12 +43,12 @@ export function scrub(request: RequestSpec): RequestSpec {
       auth.type === 'bearer' ? { ...auth, token: keep(auth.token) }
       : auth.type === 'basic' ? { ...auth, password: keep(auth.password) }
       : auth.type === 'apikey' ? { ...auth, value: keep(auth.value) }
+      : auth.type === 'oauth2' ? { ...auth, clientSecret: keep(auth.clientSecret) }
       : auth,
   }
 }
 
-/** Replaces {{name}} and builds what goes on the wire. */
-export function resolve(request: RequestSpec, lookup: (name: string) => string | undefined) {
+function filler(lookup: (name: string) => string | undefined) {
   const missing = new Set<string>()
   const fill = (text: string) =>
     text.replace(/\{\{\s*([A-Za-z_][A-Za-z0-9_.-]*)\s*\}\}/g, (all, name: string) => {
@@ -54,6 +56,13 @@ export function resolve(request: RequestSpec, lookup: (name: string) => string |
       if (value === undefined) missing.add(name)
       return value ?? all
     })
+  return { fill, missing }
+}
+const noValue = (missing: Set<string>) => new Error(`No value for ${[...missing].join(', ')} in the selected environment`)
+
+/** Replaces {{name}} and builds what goes on the wire. */
+export function resolve(request: RequestSpec, lookup: (name: string) => string | undefined) {
+  const { fill, missing } = filler(lookup)
 
   const headers: [string, string][] = request.headers
     .filter(([n]) => n.trim())
@@ -87,7 +96,7 @@ export function resolve(request: RequestSpec, lookup: (name: string) => string |
     followRedirects: request.followRedirects,
     verifyTls: request.verifyTls,
   }
-  if (missing.size) throw new Error(`No value for ${[...missing].join(', ')} in the selected environment`)
+  if (missing.size) throw noValue(missing)
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(wire.url)) wire.url = `http://${wire.url}`
   return wire
 }
@@ -98,20 +107,38 @@ export function secretValues(environments: JsonStore<Environment[]>, vault: Vaul
     e.variables.filter((v) => v.secret).flatMap((v) => vault.get(secretKey(e.id, v.name)) ?? []))
 }
 
-export function createApiServices({ requests, environments, httpHistory, vault, http, files }: ApiDeps): ApiMethods {
+export function createApiServices({ requests, environments, httpHistory, vault, http, files, oauth }: ApiDeps): ApiMethods {
   const environment = (id: string): Environment => {
     const found = environments.get().find((e) => e.id === id)
     if (!found) throw new Error('Unknown environment')
     return found
   }
 
-  const wireFor = (request: RequestSpec, environmentId?: string) => {
+  /** Requests waiting on a sign-in, so that Cancel reaches them. */
+  const signingIn = new Map<string, AbortController>()
+
+  const wireFor = async (request: RequestSpec, environmentId?: string, signal?: AbortSignal) => {
     const env = environmentId ? environment(environmentId) : undefined
-    return resolve(request, (name) => {
+    const lookup = (name: string) => {
       const variable = env?.variables.find((v) => v.name === name)
       if (!variable) return undefined
       return variable.secret ? (vault.get(secretKey(env!.id, name)) ?? undefined) : variable.value
-    })
+    }
+    const { auth } = request
+    if (auth.type !== 'oauth2') return { ...resolve(request, lookup), token: undefined }
+    const wire = resolve({ ...request, auth: { type: 'none' } }, lookup)
+    // A header you set yourself wins, as for the other kinds of auth.
+    if (wire.headers.some(([n]) => n.toLowerCase() === 'authorization')) return { ...wire, token: undefined }
+    const { fill, missing } = filler(lookup)
+    const settings: OAuthSettings = {
+      ...auth,
+      tokenUrl: fill(auth.tokenUrl.trim()), authUrl: fill(auth.authUrl.trim()), scope: fill(auth.scope),
+      clientId: fill(auth.clientId), clientSecret: fill(auth.clientSecret),
+    }
+    if (missing.size) throw noValue(missing)
+    const token = await oauth.token(settings, { verifyTls: request.verifyTls, signal })
+    wire.headers.push(['Authorization', `Bearer ${token}`])
+    return { ...wire, token }
   }
   /** Call when the request starts. History keeps the template, so filled-in secrets never reach it. */
   const recorder = (request: RequestSpec) => {
@@ -126,7 +153,7 @@ export function createApiServices({ requests, environments, httpHistory, vault, 
   return {
     async openSocket(input) {
       const { sessionId, environmentId, request } = SocketOpenInput.parse(input)
-      const { url, headers, verifyTls } = wireFor({ ...request, bodyType: 'none' }, environmentId)
+      const { url, headers, verifyTls } = await wireFor({ ...request, bodyType: 'none' }, environmentId)
       const record = recorder(request)
       try {
         const opened = await http.call<{ protocol: string }>('openSocket', { sessionId, options: { url, headers, verifyTls } })
@@ -145,11 +172,14 @@ export function createApiServices({ requests, environments, httpHistory, vault, 
     },
     async sendHttp(input) {
       const { executionId, environmentId, request } = SendInput.parse(input)
-      const wire = wireFor(request, environmentId)
+      const controller = new AbortController()
+      signingIn.set(executionId, controller)
+      const { token, ...wire } = await wireFor(request, environmentId, controller.signal).finally(() => signingIn.delete(executionId))
       const record = recorder(request)
       try {
         const response = await http.call<HttpResponseData>('send', { executionId, request: wire })
         record(response.status)
+        if (token && response.status === 401) oauth.forget(token)
         return response
       } catch (error) {
         record()
@@ -157,7 +187,9 @@ export function createApiServices({ requests, environments, httpHistory, vault, 
       }
     },
     async cancelHttp(id) {
-      await http.call('cancel', { executionId: z.uuid().parse(id) })
+      const executionId = z.uuid().parse(id)
+      signingIn.get(executionId)?.abort()
+      await http.call('cancel', { executionId })
     },
 
     async listRequests() {

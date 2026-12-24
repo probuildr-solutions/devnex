@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, safeStorage, session } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, safeStorage, session, shell } from 'electron'
 import { z } from 'zod'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -15,6 +15,7 @@ import type { KnownHostKey } from '../../../native/protocol-engines/ssh/transpor
 import { createAiServices, type StoredAi } from './ai-services.ts'
 import { createDataServices } from './data-services.ts'
 import { createServices } from './services.ts'
+import { createOAuth } from './oauth.ts'
 import { confirmAction, controlWindow } from './window.ts'
 import { runSmoke } from './smoke.ts'
 
@@ -126,6 +127,16 @@ function start(): void {
   })
 
   const environments = new JsonStore<Environment[]>(join(userData, 'environments.json'), [])
+  const oauth = createOAuth({
+    http,
+    async openBrowser(url) {
+      // UI tests stand in for the browser and follow the provider's redirect themselves.
+      if (testFiles) return void fetch(url).catch(() => {}), true
+      if (!(await confirmAction(window!, 'Open the sign-in page in your browser?', new URL(url).origin, 'Open browser'))) return false
+      await shell.openExternal(url)
+      return true
+    },
+  })
   const services: DevNexApi = {
     ...database,
     ...createApiServices({
@@ -134,6 +145,7 @@ function start(): void {
       httpHistory: new JsonStore<HttpHistoryEntry[]>(join(userData, 'http-history.json'), []),
       vault,
       http,
+      oauth,
       files: {
         async pickImport() {
           if (testFiles) return join(testFiles, 'collection.json')
@@ -157,7 +169,7 @@ function start(): void {
       vault,
       http,
       database: { ...database, describe },
-      secrets: () => secretValues(environments, vault),
+      secrets: () => [...secretValues(environments, vault), ...oauth.issued()],
     }),
     ...createDataServices({
       profile,

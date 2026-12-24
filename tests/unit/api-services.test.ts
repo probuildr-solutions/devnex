@@ -20,6 +20,7 @@ function setup() {
     httpHistory: new JsonStore<HttpHistoryEntry[]>(join(dir, 'http-history.json'), []),
     vault: { set: (k, v) => void secrets.set(k, v), get: (k) => secrets.get(k) ?? null, delete: (k) => void secrets.delete(k) },
     http: { call: async <T>(_m: string, params: unknown) => (sent.push(params), { status: 200 } as T) },
+    oauth: { token: async (s, o) => (sent.push({ oauth: s, ...o }), 'ISSUED-TOKEN'), forget: () => {}, issued: () => [] },
     files: { pickImport: async () => join(dir, 'in.json'), pickExport: async () => join(dir, 'out.json') },
   })
   const files = () => ['requests', 'environments', 'http-history']
@@ -110,5 +111,16 @@ describe('API services', () => {
     expect(files()).not.toContain('LITERAL-TOKEN')
     expect(await services.exportCollection('Shop')).toBe(1)
     expect(readFileSync(join(dir, 'out.json'), 'utf8')).toContain('"Mine"')
+  })
+
+  it('fills in OAuth settings, sends the token and keeps it and the secret off disk', async () => {
+    const { services, sent, files } = setup()
+    const env = await services.saveEnvironment(environment)
+    const auth = { type: 'oauth2' as const, grant: 'client_credentials' as const, tokenUrl: 'https://{{base}}/token', clientId: 'app', clientSecret: '{{token}}' }
+    await services.sendHttp({ executionId, environmentId: env.id, request: spec({ auth: spec({ auth: auth as never }).auth }) })
+    expect(sent[0].oauth).toMatchObject({ tokenUrl: 'https://api.test/token', clientSecret: 'T0PSECRET' })
+    expect(sent[1].request.headers).toContainEqual(['Authorization', 'Bearer ISSUED-TOKEN'])
+    await services.saveRequest({ name: 'Typed', request: spec({ auth: spec({ auth: { ...auth, clientSecret: 'TYPED-SECRET' } as never }).auth }) })
+    for (const secret of ['T0PSECRET', 'ISSUED-TOKEN', 'TYPED-SECRET']) expect(files()).not.toContain(secret)
   })
 })

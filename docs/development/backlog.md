@@ -24,6 +24,7 @@
 | Requests, environments, saved requests, history | Done, first version |
 | API key auth, import from cURL |  [Done, first version](../api-studio/overview.md) |
 | Postman collection import and export | [Done, first version](../api-studio/overview.md) |
+| OAuth 2: client credentials and browser sign-in | [Done, first version](../api-studio/overview.md) |
 | Response checks and Copy as cURL | [Done, first version](../api-studio/overview.md) |
 | In-house WebSocket engine and live sessions | Done, see engine limits |
 
@@ -39,7 +40,7 @@
 ## Remaining MVP (plan section 11.1), in suggested order
 
 1. Password saving on macOS and Linux, and the UI tests in CI: set up, to be confirmed by a CI run
-2. API Studio: the rest of [the list](../api-studio/overview.md) (OAuth 2, chaining, OpenAPI import)
+2. API Studio: the rest of [the list](../api-studio/overview.md) (chaining, OpenAPI import)
 3. Prepared statements and editable results
 4. Application shell: settings, notifications, resizable Atlas
 5. Signing, installers, icon and updates

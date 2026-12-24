@@ -91,7 +91,7 @@ export function useApiStudio({ say, add, update, onSocket }: {
   }
 
   const copyCurl = (request: RequestSpec) =>
-    api.copyText(toCurl(request)).then(() => say('Copied as curl. {{variables}} are not filled in.'), fail)
+    api.copyText(toCurl(request)).then(() => say(`Copied as curl. {{variables}} are not filled in.${request.auth.type === 'oauth2' ? ' The OAuth token is not included.' : ''}`), fail)
 
   const importCollection = () =>
     api.importCollection().then((done) => {

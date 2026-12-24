@@ -1,9 +1,37 @@
 import { useState } from 'react'
 import { parse } from '../../../../packages/core/assertions.ts'
 import { METHODS } from '../../../../packages/contracts/http.ts'
-import type { HttpDraft } from './http-draft.ts'
+import type { HttpDraft, OAuthDraft } from './http-draft.ts'
 
 const TABS = ['headers', 'body', 'auth', 'checks', 'options'] as const
+
+function OAuthFields({ value, onChange }: { value: OAuthDraft; onChange(change: Partial<OAuthDraft>): void }) {
+  const field = (label: string, key: 'tokenUrl' | 'authUrl' | 'clientId' | 'clientSecret' | 'scope', placeholder: string) => (
+    <input aria-label={label} title={label} className="field font-mono" type={key === 'clientSecret' ? 'password' : 'text'} spellCheck={false} placeholder={placeholder} value={value[key]} onChange={(e) => onChange({ [key]: e.target.value })} />
+  )
+  const signIn = value.grant === 'authorization_code'
+  return (
+    <div className="grid w-full grid-cols-2 gap-2">
+      <select aria-label="Grant type" className="field" value={value.grant} onChange={(e) => onChange({ grant: e.target.value as OAuthDraft['grant'] })}>
+        <option value="client_credentials">Client credentials</option>
+        <option value="authorization_code">Sign in with browser (PKCE)</option>
+      </select>
+      <select aria-label="Client credentials in" className="field" value={value.clientAuth} onChange={(e) => onChange({ clientAuth: e.target.value as OAuthDraft['clientAuth'] })}>
+        <option value="header">Client credentials in a Basic header</option>
+        <option value="body">Client credentials in the body</option>
+      </select>
+      {signIn && field('Authorization URL', 'authUrl', 'Authorization URL')}
+      {field('Token URL', 'tokenUrl', 'Token URL')}
+      {field('Client ID', 'clientId', 'Client ID')}
+      {field('Client secret', 'clientSecret', signIn ? 'Client secret, if the provider issued one' : 'Client secret or {{variable}}')}
+      {field('Scope', 'scope', 'Scopes, separated by spaces')}
+      {signIn && (
+        <input aria-label="Redirect port" title="Redirect port: 0 picks any free one" className="field" type="number" min={0} max={65535} value={value.redirectPort} onChange={(e) => onChange({ redirectPort: Math.min(65535, Math.max(0, Math.trunc(Number(e.target.value)) || 0)) })} />
+      )}
+      {signIn && <p className="col-span-2 m-0 text-xs text-muted">Register <code>http://127.0.0.1:{value.redirectPort || 'PORT'}/callback</code> as the redirect address.</p>}
+    </div>
+  )
+}
 
 export function HttpComposer({ draft, socket, busy, environment, onChange, onImport, onSend, onSave, onHistory, onCopy }: {
   draft: HttpDraft
@@ -27,7 +55,7 @@ export function HttpComposer({ draft, socket, busy, environment, onChange, onImp
     headers: headerCount || '', options: '',
     checks: checks.assertions.length || '',
     body: draft.bodyType === 'none' ? '' : draft.bodyType,
-    auth: draft.auth === 'none' ? '' : draft.auth,
+    auth: draft.auth === 'none' ? '' : draft.auth === 'oauth2' ? 'OAuth 2' : draft.auth,
   }
   const submit = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
@@ -83,6 +111,7 @@ export function HttpComposer({ draft, socket, busy, environment, onChange, onImp
                 <option value="bearer">Bearer token</option>
                 <option value="basic">Basic</option>
                 <option value="apikey">API key</option>
+                <option value="oauth2">OAuth 2.0</option>
               </select>
               {draft.auth === 'bearer' && <input aria-label="Token" className="field flex-1 font-mono" placeholder="{{token}}" value={draft.token} onChange={(e) => onChange({ token: e.target.value })} />}
               {draft.auth === 'basic' && (
@@ -101,6 +130,7 @@ export function HttpComposer({ draft, socket, busy, environment, onChange, onImp
                   </select>
                 </>
               )}
+              {draft.auth === 'oauth2' && <OAuthFields value={draft.oauth} onChange={(change) => onChange({ oauth: { ...draft.oauth, ...change } })} />}
               <p className="m-0 w-full text-xs text-muted">Saved requests and history keep <code>{'{{variables}}'}</code> but blank typed-in secrets.</p>
             </div>
           )}

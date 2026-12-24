@@ -10,6 +10,23 @@ Switch with **Data | API** in the header. Requests and responses are cards in th
 - **Saved requests:** listed in the Atlas, grouped by an optional collection name.
 - **History:** the last 200 requests as written, with variables unfilled.
 
+## OAuth 2.0
+
+Choose **OAuth 2.0** in the auth tab. DevNex gets the token when you send, and adds it as a bearer
+`Authorization` header. A header of that name you set yourself wins.
+
+- **Client credentials:** token URL, client ID, secret and scopes.
+- **Sign in with browser:** authorization code with PKCE. DevNex asks before opening your browser and
+  waits up to three minutes on `http://127.0.0.1:<port>/callback`, which must be registered with the
+  provider. Leave the port at 0 if it accepts any loopback port. **Cancel** on the card stops waiting.
+- Tokens are held in memory by the main process, never shown to the page or written to disk. They are
+  renewed when they expire (with the refresh token if there is one) and dropped after a `401`. To sign
+  in as someone else, restart DevNex or change the client ID or scopes.
+- Every field takes `{{variables}}`; a typed-in client secret is blanked when saved. URLs need
+  `https://` or `http://`.
+- Not included: the implicit, password and device grants. **Copy as cURL** leaves the token out. A
+  WebSocket connection waiting for a sign-in cannot be cancelled; it times out.
+
 ## Checks
 
 The **checks** tab takes one check per line, run on every response of that request and saved with it:
@@ -70,6 +87,6 @@ Engines: [HTTP](../../native/protocol-engines/http/README.md),
 
 ## Still to do
 
-OAuth 2, JWT tools, global variables, nested folders, scripts, chaining,
+JWT tools, global variables, nested folders, scripts, chaining,
 response comparison, import of OpenAPI and HAR files, more code generation targets, and
 checks on WebSocket messages.

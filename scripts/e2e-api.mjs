@@ -10,8 +10,23 @@ import { echo, fakeWebSocketServer } from '../tests/unit/fake-websocket.mts'
 
 const SECRET = 'e2e-secret-token'
 const asked = []
+const grants = []
 const api = http.createServer((req, res) => {
   if (req.url === '/slow') return
+  if (req.url.startsWith('/authorize?')) {
+    const query = new URL(req.url, 'http://x').searchParams
+    res.writeHead(302, { location: `${query.get('redirect_uri')}?code=e2e-code&state=${query.get('state')}` })
+    return res.end()
+  }
+  if (req.url === '/token') {
+    let body = ''
+    req.on('data', (d) => (body += d))
+    req.on('end', () => {
+      grants.push(new URLSearchParams(body).get('grant_type'))
+      res.end(JSON.stringify({ access_token: SECRET, expires_in: 3600 }))
+    })
+    return
+  }
   // A stand-in for an AI provider, so no real service is called.
   if (req.url === '/v1/messages') {
     let body = ''
@@ -221,6 +236,23 @@ try {
     await click('[title="Import a Postman collection"]')
     await until('collection imports beside the original', `[...document.querySelectorAll('[aria-label="Saved requests"] h3')].map((h) => h.textContent).join() === 'Demo,Demo (2)'`)
     await screenshot('api-collections')
+  }
+
+  if (!packaged) {
+    await set('[aria-label=URL]', '{{base}}/oauth')
+    if (!(await evaluate(`!!document.querySelector('[aria-label=Authentication]')`))) await click('[aria-label=Composer] button', 'auth')
+    await set('[aria-label=Authentication]', 'oauth2')
+    for (const [grant, label] of [['client_credentials', 'client credentials'], ['authorization_code', 'browser sign-in']]) {
+      await set('[aria-label="Grant type"]', grant)
+      if (grant === 'authorization_code') await set('[aria-label="Authorization URL"]', 'http://{{base}}/authorize')
+      await set('[aria-label="Token URL"]', 'http://{{base}}/token')
+      await set('[aria-label="Client ID"]', 'e2e-app')
+      const before = await evaluate(`document.querySelectorAll('[aria-label="Run stream"] article').length`)
+      await click('[aria-label=Composer] button', 'Send')
+      await until(`OAuth 2 ${label} gets a token the server accepts`, `(() => { const cards = document.querySelectorAll('[aria-label="Run stream"] article'); return cards.length > ${before} && [...cards].at(-1).querySelector('[data-body]')?.textContent.includes('"authorised": true') })()`)
+    }
+    if (grants.join() !== 'client_credentials,authorization_code') throw new Error('Unexpected grants: ' + grants)
+    await screenshot('api-oauth')
   }
 
   const stored = readdirSync(userData).filter((f) => f.endsWith('.json'))

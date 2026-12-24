@@ -26,6 +26,20 @@ export const RequestSpec = z.strictObject({
       z.strictObject({ type: z.literal('bearer'), token: z.string().max(32_768) }),
       z.strictObject({ type: z.literal('basic'), username: z.string().max(1024), password: z.string().max(4096) }),
       z.strictObject({ type: z.literal('apikey'), name: z.string().min(1).max(256), value: z.string().max(32_768), in: z.enum(['header', 'query']) }),
+      z.strictObject({
+        type: z.literal('oauth2'),
+        grant: z.enum(['client_credentials', 'authorization_code']),
+        tokenUrl: z.string().max(4096),
+        /** Used by the authorization code grant only. */
+        authUrl: z.string().max(4096).default(''),
+        clientId: z.string().max(1024),
+        clientSecret: z.string().max(4096).default(''),
+        scope: z.string().max(4096).default(''),
+        /** Where the client's own credentials go on the token request. */
+        clientAuth: z.enum(['header', 'body']).default('header'),
+        /** 0 picks a free port; some providers insist on the one registered with them. */
+        redirectPort: z.number().int().min(0).max(65535).default(0),
+      }),
     ])
     .default({ type: 'none' }),
   followRedirects: z.boolean().default(true),
