@@ -32,9 +32,14 @@ jobs:
       - name: Smoke test
         if: runner.os != 'Linux'
         run: npm run smoke
-      # Saves a secret, so it runs where the credential store works unattended.
+      # The UI tests save secrets, so they also prove each system's credential store works.
+      - name: API Studio UI test (Linux)
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        run: sh scripts/ci-linux-ui.sh npm run e2e:api
       - name: API Studio UI test
-        if: runner.os == 'Windows'
+        if: runner.os != 'Linux'
+        timeout-minutes: 10
         run: npm run e2e:api
       - run: npx electron-builder --dir --publish never
         env:
@@ -70,6 +75,13 @@ jobs:
         env:
           DEVNEX_MYSQL_HOST: 127.0.0.1
           DEVNEX_MYSQL_PASSWORD: ci-only-password
+      - name: Database UI test
+        if: matrix.image == 'mysql:latest'
+        timeout-minutes: 10
+        run: npm run build:app && sh scripts/ci-linux-ui.sh npm run e2e
+        env:
+          DEVNEX_PASSWORD: ci-only-password
+          DEVNEX_PORT: '3306'
 
   postgresql:
     runs-on: ubuntu-latest
@@ -96,6 +108,14 @@ jobs:
           DEVNEX_PG_HOST: 127.0.0.1
           DEVNEX_PG_PASSWORD: ci-only-password
           DEVNEX_PG_TLS: '1'
+      - name: Database UI test
+        if: matrix.image == 'postgres:18-alpine'
+        timeout-minutes: 10
+        run: npm run build:app && sh scripts/ci-linux-ui.sh npm run e2e
+        env:
+          DEVNEX_ENGINE: postgresql
+          DEVNEX_PASSWORD: ci-only-password
+          DEVNEX_PORT: '5432'
 
   ssh:
     runs-on: ubuntu-latest
@@ -112,3 +132,6 @@ jobs:
         env:
           DEVNEX_SSH_HOST: 127.0.0.1
           DEVNEX_SSH_KEYS: ${{ runner.temp }}/ssh-keys
+      - name: Servers UI test
+        timeout-minutes: 10
+        run: npm run build && sh scripts/ci-linux-ui.sh npm run e2e:ssh

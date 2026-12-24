@@ -37,7 +37,7 @@
 
 ## Remaining MVP (plan section 11.1), in suggested order
 
-1. Verify password saving on macOS and Linux, and run the UI test in CI
+1. Password saving on macOS and Linux, and the UI tests in CI: set up, to be confirmed by a CI run
 2. API Studio: the rest of [the list](../api-studio/overview.md) (collection import/export, OAuth 2, chaining)
 3. Prepared statements and editable results
 4. Application shell: settings, notifications, resizable Atlas
