@@ -1,5 +1,5 @@
 // Checks on an HTTP response, written one per line, for example `status == 200` or `json $.items[0].id exists`.
-import type { Assertion, HttpResponseData } from '../contracts/http.ts'
+import { VARIABLE_NAME, type Assertion, type Capture, type HttpResponseData } from '../contracts/http.ts'
 
 export interface Outcome {
   ok: boolean
@@ -150,5 +150,43 @@ export function evaluate(assertions: Assertion[], response: HttpResponseData): O
     if (why) return { ok: false, label, detail: why }
     const ok = compare(a.op, actual, a.value)
     return { ok, label, ...(!ok && { detail: actual === undefined ? 'not found' : `got ${cut(actual)}` }) }
+  })
+}
+
+export const formatCapture = (c: Capture) => `${c.name} = ${c.from} ${c.target}`
+
+/** One per line: `token = json $.access_token` or `id = header location`. */
+export function parseCaptures(text: string): { captures: Capture[]; errors: string[] } {
+  const captures: Capture[] = []
+  const errors: string[] = []
+  for (const raw of text.split('\n')) {
+    const line = raw.trim()
+    if (!line || line.startsWith('#')) continue
+    const m = /^(\S+?)\s*=\s*(json|header)\s+(.+)$/.exec(line)
+    if (!m) errors.push(`${line}: write name = json $.path or name = header Name`)
+    else if (!VARIABLE_NAME.test(m[1]!)) errors.push(`${line}: a name starts with a letter or _ and has no spaces`)
+    else if (m[2] === 'json' && !steps(m[3]!)) errors.push(`${line}: the path is malformed`)
+    else captures.push({ name: m[1]!, from: m[2] as Capture['from'], target: m[3]! })
+  }
+  return { captures, errors }
+}
+
+/** The value of each capture, or why there is none. */
+export function extract(captures: Capture[], response: HttpResponseData): { name: string; value?: string; detail?: string }[] {
+  let json: unknown = NONE
+  try {
+    if (response.body !== null) json = JSON.parse(response.body)
+  } catch { /* reported per capture */ }
+  return captures.map(({ name, from, target }) => {
+    let value: string | undefined
+    if (from === 'header') {
+      value = response.headers.find(([n]) => n.toLowerCase() === target.toLowerCase())?.[1]
+    } else if (json === NONE) {
+      return { name, detail: 'the body is not JSON' }
+    } else {
+      const found = pick(json, target)
+      if (found !== NONE && found !== null) value = show(found)
+    }
+    return value ? { name, value } : { name, detail: 'not found' }
   })
 }

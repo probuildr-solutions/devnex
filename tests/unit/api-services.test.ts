@@ -19,7 +19,7 @@ function setup() {
     environments: new JsonStore<Environment[]>(join(dir, 'environments.json'), []),
     httpHistory: new JsonStore<HttpHistoryEntry[]>(join(dir, 'http-history.json'), []),
     vault: { set: (k, v) => void secrets.set(k, v), get: (k) => secrets.get(k) ?? null, delete: (k) => void secrets.delete(k) },
-    http: { call: async <T>(_m: string, params: unknown) => (sent.push(params), { status: 200 } as T) },
+    http: { call: async <T>(_m: string, params: unknown) => (sent.push(params), { status: 200, headers: [], body: '{"id":"CAPTURED-VALUE","next":"next.test"}' } as T) },
     oauth: { token: async (s, o) => (sent.push({ oauth: s, ...o }), 'ISSUED-TOKEN'), forget: () => {}, issued: () => [] },
     files: { pickImport: async () => join(dir, 'in.json'), pickExport: async () => join(dir, 'out.json') },
   })
@@ -122,5 +122,28 @@ describe('API services', () => {
     expect(sent[1].request.headers).toContainEqual(['Authorization', 'Bearer ISSUED-TOKEN'])
     await services.saveRequest({ name: 'Typed', request: spec({ auth: spec({ auth: { ...auth, clientSecret: 'TYPED-SECRET' } as never }).auth }) })
     for (const secret of ['T0PSECRET', 'ISSUED-TOKEN', 'TYPED-SECRET']) expect(files()).not.toContain(secret)
+  })
+
+  it('saves response values as variables, secret by default, for the next request', async () => {
+    const { services, sent, files } = setup()
+    const env = await services.saveEnvironment(environment)
+    const captures = [
+      { name: 'session', from: 'json' as const, target: '$.id' },
+      { name: 'base', from: 'json' as const, target: '$.next' },
+      { name: 'gone', from: 'header' as const, target: 'x-none' },
+    ]
+    const request = spec({ captures } as never)
+    const send = () => services.sendHttp({ executionId, environmentId: env.id, request })
+    const first = await send()
+    expect(first.captured?.map((c) => c.ok)).toEqual([true, true, false])
+    const after = (await services.listEnvironments())[0]!.variables
+    expect(after.find((v) => v.name === 'session')).toEqual({ name: 'session', value: '', secret: true })
+    // A variable that already exists keeps its own setting.
+    expect(after.find((v) => v.name === 'base')).toEqual({ name: 'base', value: 'next.test', secret: false })
+    expect(files()).not.toContain('CAPTURED-VALUE')
+    await services.sendHttp({ executionId, environmentId: env.id, request: spec({ url: 'https://x.test/{{session}}' } as never) })
+    expect(sent.at(-1).request.url).toBe('https://x.test/CAPTURED-VALUE')
+    const without = await services.sendHttp({ executionId, request: spec({ url: 'https://x.test', headers: [], auth: { type: 'none' }, captures } as never) })
+    expect(without.captured?.[0]).toMatchObject({ ok: false, detail: 'no environment is selected' })
   })
 })

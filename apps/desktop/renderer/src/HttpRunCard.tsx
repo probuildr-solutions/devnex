@@ -44,6 +44,8 @@ export function HttpRunCard({ run, onReuse, onDismiss, onCancel, onDebug, onCopy
   }, [response])
   const checks = useMemo(() => (response ? evaluate(run.request.assertions ?? [], response) : []), [response, run.request])
   const passed = checks.filter((c) => c.ok).length
+  const captured = response?.captured ?? []
+  const saved = captured.filter((c) => c.ok).length
   const failed = run.status === 'error' || (response?.status ?? 0) >= 400
   const text = (!raw && pretty) || response?.body || ''
   const tone = failed ? 'bg-danger/15 text-danger' : (response?.status ?? 0) >= 300 ? 'bg-warn/15 text-warn' : 'bg-ok/15 text-ok'
@@ -65,6 +67,11 @@ export function HttpRunCard({ run, onReuse, onDismiss, onCancel, onDebug, onCopy
         {checks.length > 0 && (
           <button data-checks className={`rounded-full px-2 font-semibold ${passed === checks.length ? 'bg-ok/15 text-ok' : 'bg-danger/15 text-danger'}`} title="Show the checks" onClick={() => { setFolded(false); setView('checks') }}>
             {passed}/{checks.length} checks
+          </button>
+        )}
+        {captured.length > 0 && (
+          <button data-captures className={`rounded-full px-2 font-semibold ${saved === captured.length ? 'bg-ok/15 text-ok' : 'bg-danger/15 text-danger'}`} title="Show what was saved" onClick={() => { setFolded(false); setView('checks') }}>
+            {saved}/{captured.length} saved
           </button>
         )}
         <span className="flex-1" />
@@ -90,12 +97,12 @@ export function HttpRunCard({ run, onReuse, onDismiss, onCancel, onDebug, onCopy
           <div className="flex gap-1 pl-3 pt-1 text-xs">
             <button className={`ghost ${view === 'body' ? 'bg-raised text-text' : ''}`} onClick={() => setView('body')}>Body</button>
             <button className={`ghost ${view === 'headers' ? 'bg-raised text-text' : ''}`} onClick={() => setView('headers')}>Headers {response.headers.length}</button>
-            {checks.length > 0 && <button className={`ghost ${view === 'checks' ? 'bg-raised text-text' : ''}`} onClick={() => setView('checks')}>Checks {passed}/{checks.length}</button>}
+            {checks.length + captured.length > 0 && <button className={`ghost ${view === 'checks' ? 'bg-raised text-text' : ''}`} onClick={() => setView('checks')}>Checks {passed + saved}/{checks.length + captured.length}</button>}
             {view === 'body' && pretty && <button className="ghost" onClick={() => setRaw(!raw)}>{raw ? 'Pretty' : 'Raw'}</button>}
           </div>
           <div className="max-h-80 select-text overflow-auto py-2 pl-4 pr-3 font-mono text-xs">
             {view === 'checks' ? (
-              checks.map((c, i) => (
+              [...checks, ...captured.map((c) => ({ ok: c.ok, label: `${c.ok ? 'saved' : 'did not save'} {{${c.name}}}`, detail: c.detail }))].map((c, i) => (
                 <div key={i} data-check={c.ok ? 'pass' : 'fail'} className="break-all">
                   <span className={c.ok ? 'text-ok' : 'text-danger'}>{c.ok ? '✓' : '✗'}</span> {c.label}
                   {c.detail && <span className="text-muted"> — {c.detail}</span>}

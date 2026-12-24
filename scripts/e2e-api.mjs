@@ -255,6 +255,23 @@ try {
     await screenshot('api-oauth')
   }
 
+  {
+    const cards = `document.querySelectorAll('[aria-label="Run stream"] article')`
+    const send = async (what, check) => {
+      const before = await evaluate(`${cards}.length`)
+      await click('[aria-label=Composer] button', 'Send')
+      await until(what, `(() => { const all = ${cards}; const last = [...all].at(-1); return all.length > ${before} && (${check}) })()`)
+    }
+    await set('[aria-label=URL]', '{{base}}/captured-path')
+    await click('[aria-label=Composer] button', 'checks')
+    await set('[aria-label=Captures]', 'seen = json $.path')
+    await send('a response value is saved as a variable', `last.querySelector('[data-captures]')?.textContent.includes('1/1 saved')`)
+    await set('[aria-label=Captures]', '')
+    await set('[aria-label=URL]', '{{base}}{{seen}}')
+    await send('the next request uses the saved value', `last.querySelector('[data-body]')?.textContent.includes('"path": "/captured-path"')`)
+    await screenshot('api-capture')
+  }
+
   const stored = readdirSync(userData).filter((f) => f.endsWith('.json'))
     .map((f) => readFileSync(join(userData, f), 'utf8')).join()
   if (!stored.includes('{{token}}') || stored.includes(SECRET)) throw new Error('Secret handling on disk is wrong')

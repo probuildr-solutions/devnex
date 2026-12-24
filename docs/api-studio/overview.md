@@ -27,6 +27,24 @@ Choose **OAuth 2.0** in the auth tab. DevNex gets the token when you send, and a
 - Not included: the implicit, password and device grants. **Copy as cURL** leaves the token out. A
   WebSocket connection waiting for a sign-in cannot be cancelled; it times out.
 
+## Chaining requests
+
+Under **Checks**, the second box saves values from a response as variables, one per line:
+
+```
+token = json $.access_token
+id = header location
+```
+
+- They go into the selected environment, so the next request can use `{{token}}`.
+- A new variable is **secret** (kept in the credential store, masked for AI). One that already exists
+  keeps its setting and is overwritten.
+- Nothing is saved from a response of 400 or above, or when a value is not found. The card shows
+  **saved** counts, and its Checks view says why one was skipped.
+- You send the requests yourself; there is no runner that plays a whole sequence.
+- Captures are saved with the request and travel in exported collections. After importing one, check
+  them: a capture can overwrite a variable such as your base URL.
+
 ## Checks
 
 The **checks** tab takes one check per line, run on every response of that request and saved with it:
@@ -87,6 +105,6 @@ Engines: [HTTP](../../native/protocol-engines/http/README.md),
 
 ## Still to do
 
-JWT tools, global variables, nested folders, scripts, chaining,
+JWT tools, global variables, nested folders, scripts, running a sequence of requests,
 response comparison, import of OpenAPI and HAR files, more code generation targets, and
 checks on WebSocket messages.

@@ -1,6 +1,7 @@
 // API Studio services: variables, secrets, saved requests and history.
 import { randomUUID } from 'node:crypto'
 import { readFile, stat, writeFile } from 'node:fs/promises'
+import { extract } from '../../../packages/core/assertions.ts'
 import { fromCollection, toCollection } from '../../../packages/core/collection.ts'
 import { z } from 'zod'
 import {
@@ -150,6 +151,27 @@ export function createApiServices({ requests, environments, httpHistory, vault, 
       )
   }
 
+  /** Saves values from a response into the environment. A variable it creates is a secret one. */
+  const capture = (request: RequestSpec, response: HttpResponseData, environmentId?: string) => {
+    const found = extract(request.captures, response)
+    const env = environmentId ? environment(environmentId) : undefined
+    const refuse = !env ? 'no environment is selected' : response.status >= 400 ? `the response was ${response.status}` : undefined
+    if (refuse) return found.map(({ name }) => ({ name, ok: false, detail: refuse }))
+    const variables = [...env!.variables]
+    const outcomes = found.map(({ name, value, detail }) => {
+      if (value === undefined) return { name, ok: false, detail }
+      if (value.length > 16_384) return { name, ok: false, detail: 'the value is too long' }
+      const at = variables.findIndex((v) => v.name === name)
+      if (at < 0 && variables.length >= 200) return { name, ok: false, detail: 'the environment is full' }
+      const secret = variables[at]?.secret ?? true
+      if (secret) vault.set(secretKey(env!.id, name), value)
+      variables[at < 0 ? variables.length : at] = { name, value: secret ? '' : value, secret }
+      return { name, ok: true }
+    })
+    environments.set(environments.get().map((e) => (e.id === env!.id ? { ...e, variables } : e)))
+    return outcomes
+  }
+
   return {
     async openSocket(input) {
       const { sessionId, environmentId, request } = SocketOpenInput.parse(input)
@@ -180,7 +202,7 @@ export function createApiServices({ requests, environments, httpHistory, vault, 
         const response = await http.call<HttpResponseData>('send', { executionId, request: wire })
         record(response.status)
         if (token && response.status === 401) oauth.forget(token)
-        return response
+        return request.captures.length ? { ...response, captured: capture(request, response, environmentId) } : response
       } catch (error) {
         record()
         throw error

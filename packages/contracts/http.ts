@@ -14,6 +14,17 @@ export const Assertion = z.strictObject({
 })
 export type Assertion = z.output<typeof Assertion>
 
+export const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/
+
+/** A value taken from a response and saved as a variable, for the next request to use. */
+export const Capture = z.strictObject({
+  name: z.string().regex(VARIABLE_NAME),
+  from: z.enum(['json', 'header']),
+  /** JSON path or header name. */
+  target: z.string().min(1).max(256),
+})
+export type Capture = z.output<typeof Capture>
+
 export const RequestSpec = z.strictObject({
   method: z.enum(METHODS),
   url: z.string().min(1).max(16_384),
@@ -45,6 +56,7 @@ export const RequestSpec = z.strictObject({
   followRedirects: z.boolean().default(true),
   verifyTls: z.boolean().default(true),
   assertions: z.array(Assertion).max(50).default([]),
+  captures: z.array(Capture).max(20).default([]),
 })
 export type RequestSpec = z.output<typeof RequestSpec>
 
@@ -82,7 +94,6 @@ export const SavedRequestInput = z.strictObject({
 export type SavedRequestInput = z.input<typeof SavedRequestInput>
 export type SavedRequest = z.output<typeof SavedRequestInput> & { id: string }
 
-export const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/
 export const EnvironmentInput = z.strictObject({
   id: Id.optional(),
   name: z.string().trim().min(1).max(64),
@@ -102,6 +113,8 @@ export type EnvironmentInput = z.input<typeof EnvironmentInput>
 export type Environment = z.output<typeof EnvironmentInput> & { id: string }
 
 export interface HttpResponseData {
+  /** What the request's captures did; filled in by the main process. */
+  captured?: { name: string; ok: boolean; detail?: string }[]
   status: number
   statusText: string
   httpVersion: string

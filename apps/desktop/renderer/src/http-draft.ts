@@ -1,5 +1,5 @@
 // The composer edits text; this turns it into a request and back.
-import { format, parse } from '../../../../packages/core/assertions.ts'
+import { format, formatCapture, parse, parseCaptures } from '../../../../packages/core/assertions.ts'
 import type { RequestSpec } from '../../../../packages/contracts/http.ts'
 
 export type OAuthDraft = Omit<Extract<RequestSpec['auth'], { type: 'oauth2' }>, 'type'>
@@ -23,6 +23,8 @@ export interface HttpDraft {
   verifyTls: boolean
   /** One check per line, see packages/core/assertions.ts. */
   checks: string
+  /** One per line: values to save from the response. */
+  captures: string
   /** Set when the draft came from a saved request. */
   savedId?: string
   name: string
@@ -32,7 +34,7 @@ export interface HttpDraft {
 export const emptyDraft: HttpDraft = {
   method: 'GET', url: '', headers: '', body: '', bodyType: 'none', auth: 'none', token: '', username: '', password: '',
   keyName: '', keyValue: '', keyIn: 'header', oauth: emptyOAuth,
-  followRedirects: true, verifyTls: true, checks: '', name: '', collection: '',
+  followRedirects: true, verifyTls: true, checks: '', captures: '', name: '', collection: '',
 }
 
 export function toSpec(draft: HttpDraft): RequestSpec {
@@ -52,7 +54,7 @@ export function toSpec(draft: HttpDraft): RequestSpec {
     : draft.auth === 'oauth2' ? { type: 'oauth2', ...draft.oauth }
     : { type: 'none' }
   const { method, url, body, bodyType, followRedirects, verifyTls } = draft
-  return { method, url, headers, body, bodyType, auth, followRedirects, verifyTls, assertions: parse(draft.checks).assertions }
+  return { method, url, headers, body, bodyType, auth, followRedirects, verifyTls, assertions: parse(draft.checks).assertions, captures: parseCaptures(draft.captures).captures }
 }
 
 export function fromSpec(spec: RequestSpec, saved?: { id: string; name: string; collection: string }): HttpDraft {
@@ -69,6 +71,7 @@ export function fromSpec(spec: RequestSpec, saved?: { id: string; name: string; 
     followRedirects: spec.followRedirects, verifyTls: spec.verifyTls,
     // Requests saved before checks existed have none.
     checks: (spec.assertions ?? []).map(format).join('\n'),
+    captures: (spec.captures ?? []).map(formatCapture).join('\n'),
     headers: spec.headers.map(([n, v]) => `${n}: ${v}`).join('\n'),
     auth: auth.type,
     token: auth.type === 'bearer' ? auth.token : '',

@@ -95,12 +95,15 @@ export function fromCollection(source: string): Imported {
         followRedirects: behaviour.followRedirects !== false,
         verifyTls: behaviour.strictSSL !== false,
         assertions: object(item.devnex).assertions ?? [],
+      captures: object(item.devnex).captures ?? [],
       })
       if (!parsed.success) {
         const why = !url ? 'it has no URL' : !(METHODS as readonly string[]).includes(text(request.method).toUpperCase() || 'GET') ? 'its method is not supported' : 'it is too large or malformed'
         notes.add(`“${name.slice(0, 40)}” was skipped: ${why}`)
         continue
       }
+      // An imported capture could overwrite a variable such as a base URL, so say that it is there.
+      if (parsed.data.captures.length) notes.add('some requests save response values into variables: check their checks tab')
       requests.push({ collection: folder.slice(0, 128), name: name.slice(0, 128), request: parsed.data })
     }
   }
@@ -155,7 +158,7 @@ export function toCollection(name: string, requests: SavedRequest[]): string {
     },
     protocolProfileBehavior: { followRedirects: request.followRedirects, strictSSL: request.verifyTls },
     // Postman ignores this; DevNex reads its checks back from it.
-    devnex: request.assertions.length ? { assertions: request.assertions } : undefined,
+    devnex: request.assertions.length || request.captures.length ? { assertions: request.assertions, captures: request.captures } : undefined,
   }))
   return `${JSON.stringify({ info: { name, schema: SCHEMA }, item }, null, 2)}\n`
 }

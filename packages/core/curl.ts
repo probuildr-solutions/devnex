@@ -189,7 +189,7 @@ export function parseCurl(text: string): Imported {
     }
   }
   return {
-    request: { method: chosen as RequestSpec['method'], url, headers, body, bodyType, auth, followRedirects: follow, verifyTls: !insecure, assertions: [] },
+    request: { method: chosen as RequestSpec['method'], url, headers, body, bodyType, auth, followRedirects: follow, verifyTls: !insecure, assertions: [], captures: [] },
     ignored: [...new Set(ignored)],
   }
 }

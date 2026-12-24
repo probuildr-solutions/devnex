@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HttpResponseData, RequestSpec } from '../../packages/contracts/http.ts'
-import { evaluate, format, parse } from '../../packages/core/assertions.ts'
+import { evaluate, format, parse, extract, formatCapture, parseCaptures } from '../../packages/core/assertions.ts'
 import { parseCurl, toCurl } from '../../packages/core/curl.ts'
 
 const response = (over: Partial<HttpResponseData> = {}): HttpResponseData => ({
@@ -60,7 +60,7 @@ describe('checks', () => {
 describe('copy as curl', () => {
   const spec = (over: Partial<RequestSpec>): RequestSpec => ({
     method: 'GET', url: 'api.test/x', headers: [], body: '', bodyType: 'none', auth: { type: 'none' },
-    followRedirects: true, verifyTls: true, assertions: [], ...over,
+    followRedirects: true, verifyTls: true, assertions: [], captures: [], ...over,
   })
   it('quotes everything and keeps variables unfilled', () => {
     expect(toCurl(spec({
@@ -79,7 +79,7 @@ describe('import from curl', () => {
   it('reads what toCurl writes', () => {
     const spec: RequestSpec = {
       method: 'POST', url: 'http://{{base}}/it\'s', headers: [['Accept', 'a/b']], bodyType: 'json', body: '{"n":"O\'Neil"}',
-      auth: { type: 'bearer', token: '{{token}}' }, followRedirects: true, verifyTls: false, assertions: [],
+      auth: { type: 'bearer', token: '{{token}}' }, followRedirects: true, verifyTls: false, assertions: [], captures: [],
     }
     expect(read(toCurl(spec))).toEqual(spec)
     const basic: RequestSpec = { ...spec, auth: { type: 'basic', username: 'me', password: 'p:w' }, bodyType: 'none', body: '', method: 'HEAD' }
@@ -116,5 +116,16 @@ describe('import from curl', () => {
       ['curl http://x -F a=@f', 'Multipart'], ['curl $(cat u)', 'Only a single'], ['curl "$(cat u)"', 'Command substitution'],
       ["curl 'http://x", 'quote'], ['curl -X TRACE http://x', 'not supported'], ['curl http://x http://y', 'extra'], ['curl http://x -H', 'needs a value'],
     ] as const) expect(() => parseCurl(text), text).toThrow(why)
+  })
+})
+
+describe('captures', () => {
+  it('reads lines, reports bad ones and takes values from a response', () => {
+    const { captures, errors } = parseCaptures('token = json $.a[0].t\n# no\nid=header Location\nbad name = json $.x\nx = body y')
+    expect(captures.map(formatCapture)).toEqual(['token = json $.a[0].t', 'id = header Location'])
+    expect(errors).toHaveLength(2)
+    const response = { status: 200, headers: [['location', '/7']], body: '{"a":[{"t":"T"}]}' } as never
+    expect(extract(captures, response)).toEqual([{ name: 'token', value: 'T' }, { name: 'id', value: '/7' }])
+    expect(extract(captures, { status: 200, headers: [], body: 'nope' } as never).map((c) => c.detail)).toEqual(['the body is not JSON', 'not found'])
   })
 })

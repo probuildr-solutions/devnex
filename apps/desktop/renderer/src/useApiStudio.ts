@@ -83,6 +83,7 @@ export function useApiStudio({ say, add, update, onSocket }: {
     try {
       const response = await api.sendHttp({ executionId: id, environmentId: environment?.id, request })
       update(id, { status: 'done', response })
+      if (response.captured?.some((c) => c.ok)) reload()
     } catch (e) {
       update(id, { status: 'error', error: (e as Error).message })
     } finally {

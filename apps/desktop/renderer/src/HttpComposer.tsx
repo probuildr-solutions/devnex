@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { parse } from '../../../../packages/core/assertions.ts'
+import { parse, parseCaptures } from '../../../../packages/core/assertions.ts'
 import { METHODS } from '../../../../packages/contracts/http.ts'
 import type { HttpDraft, OAuthDraft } from './http-draft.ts'
 
@@ -51,9 +51,10 @@ export function HttpComposer({ draft, socket, busy, environment, onChange, onImp
   const [naming, setNaming] = useState(false)
   const headerCount = draft.headers.split('\n').filter((l) => l.trim() && !l.trim().startsWith('#')).length
   const checks = parse(draft.checks)
+  const captures = parseCaptures(draft.captures)
   const badge = {
     headers: headerCount || '', options: '',
-    checks: checks.assertions.length || '',
+    checks: checks.assertions.length + captures.captures.length || '',
     body: draft.bodyType === 'none' ? '' : draft.bodyType,
     auth: draft.auth === 'none' ? '' : draft.auth === 'oauth2' ? 'OAuth 2' : draft.auth,
   }
@@ -139,6 +140,9 @@ export function HttpComposer({ draft, socket, busy, environment, onChange, onImp
               <textarea aria-label="Checks" className="field h-28 resize-y font-mono text-xs" spellCheck={false} placeholder={'status == 200\nheader content-type contains json\njson $.items[0].id exists\nbody contains ok\ntime < 500'} value={draft.checks} onChange={(e) => onChange({ checks: e.target.value })} />
               {checks.errors.map((e) => <p key={e} role="alert" className="m-0 text-xs text-danger">{e}</p>)}
               <p className="m-0 text-xs text-muted">One check per line, run on each response. Operators: == != contains matches exists missing &lt; &gt;</p>
+              <textarea aria-label="Captures" className="field h-16 resize-y font-mono text-xs" spellCheck={false} placeholder={'token = json $.access_token\nid = header location'} value={draft.captures} onChange={(e) => onChange({ captures: e.target.value })} />
+              {captures.errors.map((e) => <p key={e} role="alert" className="m-0 text-xs text-danger">{e}</p>)}
+              <p className="m-0 text-xs text-muted">Saved into the selected environment, for use as <code>{'{{name}}'}</code>. New variables are secret.</p>
             </div>
           )}
           {tab === 'options' && (

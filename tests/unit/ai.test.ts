@@ -200,7 +200,7 @@ describe('API debugging prompt', () => {
       bodyType: 'json' as const,
       followRedirects: true,
       verifyTls: true,
-      assertions: [],
+      assertions: [], captures: [],
     },
     response: {
       status: 401, statusText: 'Unauthorized', durationMs: 12.4, redirects: 0, truncated: false,
@@ -234,7 +234,7 @@ describe('WebSocket debugging prompt', () => {
     request: {
       method: 'GET' as const, url: 'wss://user:pw@feed.example.com/live?token=t-12345&room=7',
       headers: [['Authorization', 'Bearer literal-token-value'], ['Origin', 'https://app.example.com']] as [string, string][],
-      auth: { type: 'none' as const }, body: '', bodyType: 'none' as const, followRedirects: true, verifyTls: true, assertions: [],
+      auth: { type: 'none' as const }, body: '', bodyType: 'none' as const, followRedirects: true, verifyTls: true, assertions: [], captures: [],
     },
     status: 'closed' as const, protocol: 'v1', closeCode: 1006, closeReason: 'gone',
     messages: [
