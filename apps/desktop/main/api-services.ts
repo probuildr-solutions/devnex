@@ -1,5 +1,7 @@
 // API Studio services: variables, secrets, saved requests and history.
 import { randomUUID } from 'node:crypto'
+import { readFile, stat, writeFile } from 'node:fs/promises'
+import { fromCollection, toCollection } from '../../../packages/core/collection.ts'
 import { z } from 'zod'
 import {
   EnvironmentInput, SavedRequestInput, SendInput, SocketOpenInput, SocketSendInput,
@@ -15,10 +17,12 @@ export interface ApiDeps {
   httpHistory: JsonStore<HttpHistoryEntry[]>
   vault: Vault
   http: { call<T>(method: string, params: unknown): Promise<T> }
+  /** File dialogs; each resolves to null when cancelled. */
+  files: { pickImport(): Promise<string | null>; pickExport(name: string): Promise<string | null> }
 }
 
 type ApiMethods = Pick<DevNexApi,
-  'sendHttp' | 'cancelHttp' | 'openSocket' | 'sendSocket' | 'closeSocket' | 'listRequests' | 'saveRequest' | 'deleteRequest' |
+  'sendHttp' | 'cancelHttp' | 'openSocket' | 'sendSocket' | 'closeSocket' | 'listRequests' | 'saveRequest' | 'deleteRequest' | 'importCollection' | 'exportCollection' |
   'listEnvironments' | 'saveEnvironment' | 'deleteEnvironment' | 'httpHistory'>
 
 const secretKey = (environment: string, name: string) => `env:${environment}:${name}`
@@ -94,7 +98,7 @@ export function secretValues(environments: JsonStore<Environment[]>, vault: Vaul
     e.variables.filter((v) => v.secret).flatMap((v) => vault.get(secretKey(e.id, v.name)) ?? []))
 }
 
-export function createApiServices({ requests, environments, httpHistory, vault, http }: ApiDeps): ApiMethods {
+export function createApiServices({ requests, environments, httpHistory, vault, http, files }: ApiDeps): ApiMethods {
   const environment = (id: string): Environment => {
     const found = environments.get().find((e) => e.id === id)
     if (!found) throw new Error('Unknown environment')
@@ -164,6 +168,35 @@ export function createApiServices({ requests, environments, httpHistory, vault, 
       const saved: SavedRequest = { ...fields, id: id ?? randomUUID(), request: scrub(request) }
       requests.set([...requests.get().filter((r) => r.id !== saved.id), saved])
       return saved
+    },
+    async importCollection() {
+      const path = await files.pickImport()
+      if (!path) return null
+      if ((await stat(path)).size > 5_000_000) throw new Error('That file is larger than 5 MB')
+      const read = fromCollection(await readFile(path, 'utf8'))
+      // An import never replaces what is already saved: a taken name gets a number.
+      const taken = new Set(requests.get().map((r) => r.collection.split(' / ')[0]))
+      let root = read.collection
+      for (let n = 2; taken.has(root); n++) root = `${read.collection.slice(0, 120)} (${n})`
+      let blanked = 0
+      const added = read.requests.map((input): SavedRequest => {
+        const { collection = '', name, request } = SavedRequestInput.parse(input)
+        const safe = scrub(request)
+        if (JSON.stringify(safe) !== JSON.stringify(request)) blanked++
+        return { id: randomUUID(), collection: `${root}${collection.slice(read.collection.length)}`.slice(0, 128), name, request: safe }
+      })
+      requests.set([...requests.get(), ...added])
+      return { imported: added.length, blanked, notes: read.notes }
+    },
+    async exportCollection(raw) {
+      const collection = z.string().max(128).parse(raw)
+      const chosen = requests.get().filter((r) => r.collection === collection).sort((a, b) => a.name.localeCompare(b.name))
+      if (!chosen.length) throw new Error('There is nothing in that collection')
+      const name = collection || 'Unfiled'
+      const path = await files.pickExport(name.replace(/[^\w.-]+/g, '-'))
+      if (!path) return null
+      await writeFile(path, toCollection(name, chosen), 'utf8')
+      return chosen.length
     },
     async deleteRequest(id) {
       requests.set(requests.get().filter((r) => r.id !== z.uuid().parse(id)))

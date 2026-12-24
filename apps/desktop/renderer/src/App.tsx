@@ -297,6 +297,7 @@ export function App() {
     ...sshStudio.servers.map((server) => ({ title: `SSH: Open shell on ${server.name}`, run: () => { setStudio('ssh'); void sshStudio.connect(server) } })),
     { title: 'Studio: API', run: () => setStudio('api') },
     { title: 'API: New request', run: () => { setStudio('api'); apiStudio.clear() } },
+    { title: 'API: Import collection…', run: () => { setStudio('api'); void apiStudio.importCollection() } },
     { title: 'API: New environment', run: () => setEnvDialog({}) },
     { title: 'Connection: New database connection', run: () => setDialog({}) },
     { title: 'Query: Run', run: () => void run(draft.sql) },
@@ -347,6 +348,7 @@ export function App() {
       { label: 'New request', run: () => { setStudio('api'); apiStudio.clear() } },
       { label: 'New SSH server', run: () => { setStudio('ssh'); setServerDialog({}) } },
       null,
+      { label: 'Import collection…', run: () => { setStudio('api'); void apiStudio.importCollection() } },
       { label: 'Run SQL file…', run: () => { setStudio('data'); runFile() } },
       { label: 'SSH tunnels', run: () => { setStudio('ssh'); setTunnelDialog(true) } },
       { label: 'AI provider settings', run: () => setAiSetup(true) },
@@ -473,7 +475,7 @@ export function App() {
 
       <div className="flex min-h-0 flex-1 gap-3">
         {studio === 'api' && atlas && (
-          <ApiAtlas requests={apiStudio.requests} activeId={apiStudio.draft.savedId} onOpen={(s) => apiStudio.reuse(s.request, s)} onDelete={apiStudio.remove} />
+          <ApiAtlas requests={apiStudio.requests} activeId={apiStudio.draft.savedId} onOpen={(s) => apiStudio.reuse(s.request, s)} onDelete={apiStudio.remove} onImport={() => void apiStudio.importCollection()} onExport={(c) => void apiStudio.exportCollection(c)} />
         )}
         {studio === 'ssh' && atlas && (
           <RemoteAtlas sessionId={activeShell?.id} title={activeShell?.serverName} transfers={sshStudio.transfers} onClear={sshStudio.clearTransfers} />

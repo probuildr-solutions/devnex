@@ -134,6 +134,18 @@ function start(): void {
       httpHistory: new JsonStore<HttpHistoryEntry[]>(join(userData, 'http-history.json'), []),
       vault,
       http,
+      files: {
+        async pickImport() {
+          if (testFiles) return join(testFiles, 'collection.json')
+          const { filePaths } = await dialog.showOpenDialog(window!, { title: 'Import a collection', properties: ['openFile'], filters: [{ name: 'Postman collection', extensions: ['json'] }] })
+          return filePaths[0] ?? null
+        },
+        async pickExport(name) {
+          if (testFiles) return join(testFiles, 'exported.json')
+          const { filePath } = await dialog.showSaveDialog(window!, { title: 'Export collection', defaultPath: `${name}.postman_collection.json`, filters: [{ name: 'Postman collection', extensions: ['json'] }] })
+          return filePath || null
+        },
+      },
     }),
     ...remote,
     windowControl: async (action) => controlWindow(window!, action),

@@ -34,6 +34,9 @@ const packaged = process.env.DEVNEX_APP
 const userData = mkdtempSync(join(tmpdir(), 'devnex-e2e-api-'))
 const env = { ...process.env }
 delete env.ELECTRON_RUN_AS_NODE
+// Answers the file dialogs in unpackaged builds.
+const picked = mkdtempSync(join(tmpdir(), 'devnex-e2e-api-files-'))
+env.DEVNEX_TEST_FILES = picked
 const flags = ['--remote-debugging-port=9335', `--user-data-dir=${userData}`]
 const app = spawn(packaged ?? createRequire(import.meta.url)('electron'), packaged ? flags : ['.', ...flags], { env })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -209,6 +212,17 @@ try {
   if (asked[2].messages[0].content !== session) throw new Error('What was sent differs from what was shown')
   console.log('ok  socket session sent as shown')
 
+  if (!packaged) {
+    await click('[title="Export Demo"]')
+    await until('collection exports', `document.body.textContent.includes('Exported 1 request(s)')`)
+    const exported = readFileSync(join(picked, 'exported.json'), 'utf8')
+    if (!exported.includes('{{token}}') || exported.includes(SECRET)) throw new Error('Unexpected export: ' + exported)
+    writeFileSync(join(picked, 'collection.json'), exported)
+    await click('[title="Import a Postman collection"]')
+    await until('collection imports beside the original', `[...document.querySelectorAll('[aria-label="Saved requests"] h3')].map((h) => h.textContent).join() === 'Demo,Demo (2)'`)
+    await screenshot('api-collections')
+  }
+
   const stored = readdirSync(userData).filter((f) => f.endsWith('.json'))
     .map((f) => readFileSync(join(userData, f), 'utf8')).join()
   if (!stored.includes('{{token}}') || stored.includes(SECRET)) throw new Error('Secret handling on disk is wrong')
@@ -234,4 +248,5 @@ try {
   feed.close()
   await sleep(1000)
   rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
+  rmSync(picked, { recursive: true, force: true })
 }

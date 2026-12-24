@@ -93,6 +93,17 @@ export function useApiStudio({ say, add, update, onSocket }: {
   const copyCurl = (request: RequestSpec) =>
     api.copyText(toCurl(request)).then(() => say('Copied as curl. {{variables}} are not filled in.'), fail)
 
+  const importCollection = () =>
+    api.importCollection().then((done) => {
+      if (!done) return
+      reload()
+      const notes = [done.blanked ? `typed-in secrets were blanked in ${done.blanked}` : '', ...done.notes].filter(Boolean)
+      say(`Imported ${done.imported} request(s)${notes.length ? `. Note: ${notes.join('; ')}` : ''}`)
+    }, fail)
+
+  const exportCollection = (collection: string) =>
+    api.exportCollection(collection).then((count) => { if (count !== null) say(`Exported ${count} request(s)`) }, fail)
+
   const save = () =>
     api
       .saveRequest({ id: draft.savedId, name: draft.name, collection: draft.collection, request: toSpec(draft) })
@@ -111,6 +122,7 @@ export function useApiStudio({ say, add, update, onSocket }: {
   }
 
   return {
+    importCollection, exportCollection,
     draft, socket, change, importCurl, send, save, copyCurl, copyDraft: () => copyCurl(toSpec(draft)), remove, requests, environments, environment, selectEnvironment, reload,
     busy: !socket && sending > 0,
     history,

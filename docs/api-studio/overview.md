@@ -42,6 +42,19 @@ replaces the request being edited: method, URL, headers, body, bearer or basic c
 Credentials in the pasted command land in the composer as typed, so saving the request blanks them as
 usual.
 
+## Collections
+
+**Import…** in the Atlas reads a Postman collection (version 2.0 or 2.1); **⭳** beside a collection
+writes it out as 2.1. Folders become collections named `Collection / Folder`.
+
+- Carried over: method, URL, enabled headers, raw and urlencoded bodies, bearer, basic and API key
+  auth (including auth inherited from a folder), redirect and TLS settings, and DevNex's checks.
+- Left out, and named after the import: scripts (never run), file and multipart bodies, other auth
+  types and collection variables.
+- Importing never replaces anything: a collection name already in use gets a number.
+- Typed-in tokens, passwords, keys and sensitive headers are blanked, as when saving. Anything secret
+  written into a URL or body is kept as it is, and is therefore in an export too.
+
 ## WebSocket
 
 A `ws://` or `wss://` URL turns **Send** into **Connect**. The session is a card with the traffic in
@@ -58,5 +71,5 @@ Engines: [HTTP](../../native/protocol-engines/http/README.md),
 ## Still to do
 
 OAuth 2, JWT tools, global variables, nested folders, scripts, chaining,
-response comparison, import/export of collections (Postman, OpenAPI, HAR), more code generation targets, and
+response comparison, import of OpenAPI and HAR files, more code generation targets, and
 checks on WebSocket messages.

@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { writeFileSync } from 'node:fs'
 import { createApiServices } from '../../apps/desktop/main/api-services.ts'
 import { RequestSpec, type Environment, type HttpHistoryEntry, type SavedRequest } from '../../packages/contracts/http.ts'
 import { JsonStore } from '../../packages/core/profile-store.ts'
@@ -19,6 +20,7 @@ function setup() {
     httpHistory: new JsonStore<HttpHistoryEntry[]>(join(dir, 'http-history.json'), []),
     vault: { set: (k, v) => void secrets.set(k, v), get: (k) => secrets.get(k) ?? null, delete: (k) => void secrets.delete(k) },
     http: { call: async <T>(_m: string, params: unknown) => (sent.push(params), { status: 200 } as T) },
+    files: { pickImport: async () => join(dir, 'in.json'), pickExport: async () => join(dir, 'out.json') },
   })
   const files = () => ['requests', 'environments', 'http-history']
     .map((f) => { try { return readFileSync(join(dir, `${f}.json`), 'utf8') } catch { return '' } })
@@ -94,5 +96,19 @@ describe('API services', () => {
     expect(files()).not.toContain('LITERAL-KEY')
     expect(files()).not.toContain('T0PSECRET')
     expect((await services.listRequests()).map((r) => (r.request.auth as { value: string }).value)).toEqual(['', '{{token}}'])
+  })
+
+  it('imports beside what is saved, blanking typed-in secrets', async () => {
+    const { services, files } = setup()
+    await services.saveRequest({ collection: 'Shop', name: 'Mine', request: spec({}) })
+    writeFileSync(join(dir, 'in.json'), JSON.stringify({
+      info: { name: 'Shop', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' },
+      item: [{ name: 'Admin', item: [{ name: 'Users', request: { url: 'http://x', auth: { type: 'bearer', bearer: [{ key: 'token', value: 'LITERAL-TOKEN' }] } } }] }],
+    }))
+    expect(await services.importCollection()).toEqual({ imported: 1, blanked: 1, notes: [] })
+    expect((await services.listRequests()).map((r) => r.collection)).toEqual(['Shop', 'Shop (2) / Admin'])
+    expect(files()).not.toContain('LITERAL-TOKEN')
+    expect(await services.exportCollection('Shop')).toBe(1)
+    expect(readFileSync(join(dir, 'out.json'), 'utf8')).toContain('"Mine"')
   })
 })

@@ -2,7 +2,9 @@
 import { useState } from 'react'
 import type { SavedRequest } from '../../../../packages/contracts/http.ts'
 
-export function ApiAtlas({ requests, activeId, onOpen, onDelete }: {
+export function ApiAtlas({ requests, activeId, onOpen, onDelete, onImport, onExport }: {
+  onImport(): void
+  onExport(collection: string): void
   requests: SavedRequest[]
   activeId?: string
   onOpen(saved: SavedRequest): void
@@ -16,13 +18,19 @@ export function ApiAtlas({ requests, activeId, onOpen, onDelete }: {
 
   return (
     <aside className="glass rise flex w-72 shrink-0 flex-col gap-2 overflow-hidden p-3" aria-label="Saved requests">
-      <h2 className="m-0 text-sm font-semibold">Atlas</h2>
+      <div className="flex items-center">
+        <h2 className="m-0 flex-1 text-sm font-semibold">Atlas</h2>
+        <button className="ghost" title="Import a Postman collection" onClick={onImport}>Import…</button>
+      </div>
       <input className="field" placeholder="Find a request" value={filter} onChange={(e) => setFilter(e.target.value)} />
       <div className="min-h-0 flex-1 space-y-2 overflow-auto">
         {!requests.length && <p className="text-muted">Save a request from the composer and it lands here.</p>}
         {collections.map((collection) => (
           <section key={collection} className="space-y-1">
-            <h3 className="m-0 text-[11px] uppercase tracking-wide text-muted">{collection || 'Unfiled'}</h3>
+            <div className="flex items-center">
+              <h3 className="m-0 min-w-0 flex-1 truncate text-[11px] uppercase tracking-wide text-muted">{collection || 'Unfiled'}</h3>
+              <button className="ghost text-xs" title={`Export ${collection || 'Unfiled'}`} onClick={() => onExport(collection)}>⭳</button>
+            </div>
             {shown.filter((r) => r.collection === collection).map((r) => (
               <div key={r.id} className={`flex items-center rounded-xl border ${r.id === activeId ? 'border-accent/50 bg-raised' : 'border-line'}`}>
                 <button data-saved className="row min-w-0 flex-1 py-1.5 hover:bg-transparent" title={r.request.url} onClick={() => onOpen(r)}>

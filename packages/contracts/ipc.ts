@@ -101,6 +101,10 @@ export interface DevNexApi {
   closeSocket(sessionId: string): Promise<void>
   listRequests(): Promise<SavedRequest[]>
   saveRequest(input: SavedRequestInput): Promise<SavedRequest>
+  /** Asks for a file in the main process; null when the user cancels. */
+  importCollection(): Promise<{ imported: number; blanked: number; notes: string[] } | null>
+  /** Writes one collection to a file the user picks; null when cancelled. */
+  exportCollection(collection: string): Promise<number | null>
   deleteRequest(id: string): Promise<void>
   listEnvironments(): Promise<Environment[]>
   saveEnvironment(input: EnvironmentInput): Promise<Environment>
@@ -147,7 +151,7 @@ export const CHANNELS: (keyof DevNexApi)[] = [
   'listProfiles', 'saveProfile', 'deleteProfile', 'testProfile', 'connect', 'disconnect',
   'databases', 'tables', 'columns', 'query', 'cancel', 'transaction', 'history', 'exportData', 'importData', 'runSqlFile', 'cancelJob',
   'copyText', 'getAiSettings', 'saveAiSettings', 'deleteAiSettings', 'prepareAi', 'prepareApiAi', 'prepareSchemaAi', 'prepareFollowUpAi', 'prepareSocketAi', 'askAi', 'cancelAi',
-  'sendHttp', 'cancelHttp', 'openSocket', 'sendSocket', 'closeSocket', 'listRequests', 'saveRequest', 'deleteRequest',
+  'sendHttp', 'cancelHttp', 'openSocket', 'sendSocket', 'closeSocket', 'listRequests', 'saveRequest', 'deleteRequest', 'importCollection', 'exportCollection',
   'listEnvironments', 'saveEnvironment', 'deleteEnvironment', 'httpHistory',
   'listServers', 'saveServer', 'deleteServer', 'forgetHostKey', 'chooseKeyFile',
   'openShell', 'sendShell', 'resizeShell', 'ackShell', 'closeShell',
