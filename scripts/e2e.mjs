@@ -72,11 +72,43 @@ async function screenshot(name) {
   writeFileSync(join(process.env.DEVNEX_SHOTS, `${name}.png`), Buffer.from(result.data, 'base64'))
 }
 
+/** Clicks "Run statement" in the confirmation window the main process opens for a risky statement. */
+async function approve() {
+  const boxes = () => fetch('http://127.0.0.1:9334/json').then((r) => r.json()).then((all) => all.filter((t) => t.url.startsWith('data:text/html')))
+  let box
+  for (let i = 0; i < 100 && !box; i++) {
+    await sleep(100)
+    box = (await boxes())[0]
+  }
+  if (!box) throw new Error('A risky statement ran without asking')
+  const channel = new WebSocket(box.webSocketDebuggerUrl)
+  const replies = new Map()
+  let last = 0
+  channel.onmessage = ({ data }) => { const m = JSON.parse(data); replies.get(m.id)?.(m.result) }
+  await new Promise((r) => (channel.onopen = r))
+  const call = (method, params) => new Promise((r) => { replies.set(++last, r); channel.send(JSON.stringify({ id: last, method, params })) })
+  let at
+  for (let i = 0; i < 100 && !at; i++) {
+    await sleep(100)
+    at = (await call('Runtime.evaluate', { expression: "(() => { const r = document.querySelector('a.ok')?.getBoundingClientRect(); return r && [r.x + r.width / 2, r.y + r.height / 2] })()", returnByValue: true })).result.value
+  }
+  // The window closes on the click, so these replies may never come.
+  for (const type of ['mousePressed', 'mouseReleased']) void call('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: 'left', clickCount: 1 })
+  for (let i = 0; i < 100 && (await boxes()).length; i++) await sleep(100)
+  channel.close()
+  console.log('ok  a risky statement asks first')
+}
+
 const exported = (name) => readFileSync(join(files, name), 'utf8')
 
 async function transfers() {
   const query = (sql) => evaluate(`window.devnex.listProfiles().then((all) => window.devnex.query({ connectionId: all[0].id, executionId: crypto.randomUUID(), sql: ${JSON.stringify(sql)} }))`)
-  await query(engine === 'postgresql' ? 'DROP SCHEMA IF EXISTS devnex_e2e CASCADE' : 'DROP DATABASE IF EXISTS devnex_e2e')
+  const drop = async (sql) => {
+    const done = query(sql)
+    await approve()
+    await done
+  }
+  await drop(engine === 'postgresql' ? 'DROP SCHEMA IF EXISTS devnex_e2e CASCADE' : 'DROP DATABASE IF EXISTS devnex_e2e')
   await query(engine === 'postgresql' ? 'CREATE SCHEMA devnex_e2e' : 'CREATE DATABASE devnex_e2e')
   await query('CREATE TABLE devnex_e2e.items (id INT PRIMARY KEY, name VARCHAR(64))')
   await query("INSERT INTO devnex_e2e.items VALUES (1, 'first')")
@@ -126,7 +158,7 @@ async function transfers() {
     throw new Error('Unexpected export: ' + exported('query.csv'))
   }
   console.log('ok  imported rows are all there')
-  await query(engine === 'postgresql' ? 'DROP SCHEMA devnex_e2e CASCADE' : 'DROP DATABASE devnex_e2e')
+  await drop(engine === 'postgresql' ? 'DROP SCHEMA devnex_e2e CASCADE' : 'DROP DATABASE devnex_e2e')
 }
 
 /** A stand-in for an AI provider, so no real service is called. */

@@ -94,10 +94,9 @@ try {
     pending.get(message.id)?.(message)
   }
   await new Promise((r) => (socket.onopen = r))
+  await until('window loaded', `!!document.querySelector('h1')`)
   // Answers the app's own confirmation box.
   await evaluate("new MutationObserver(() => document.querySelector('[data-confirm]')?.click()).observe(document.body, { childList: true, subtree: true })")
-
-  await until('window loaded', `!!document.querySelector('h1')`)
   await click('[data-studio=ssh]')
   await click('[title="New SSH server"]')
   await set('[aria-label="Server name"]', 'E2E box')
