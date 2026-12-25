@@ -15,6 +15,13 @@ Switch with **Data | API** in the reactor. Requests and responses are cards in t
   request you leave without saving stays under **Not saved** until the app closes. Closing a card removes that
   call. There is no separate history.
 
+## Global variables
+
+**Globals** on the reactor, or **API: Global variables** in the command palette, holds variables that every
+request can use, with or without an environment. An environment's variable of the same name wins. Globals
+can be secret, and are stored like environment variables. Captures still save into the selected environment,
+not into the globals.
+
 ## OAuth 2.0
 
 Choose **OAuth 2.0** in the auth tab. DevNex gets the token when you send, and adds it as a bearer
@@ -157,5 +164,5 @@ Engines: [HTTP](../../native/protocol-engines/http/README.md),
 
 ## Still to do
 
-global variables, nested folders, scripts, YAML OpenAPI files, and
+Nested folders, scripts, YAML OpenAPI files, and
 checks on WebSocket messages.

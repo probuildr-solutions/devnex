@@ -1,4 +1,5 @@
 // State and actions for API Studio. The stream itself belongs to App and is shared with queries.
+import { GLOBALS_ID } from '../../../../packages/contracts/http.ts'
 import { confirmAction } from './confirm.tsx'
 import { useCallback, useEffect, useState } from 'react'
 import type { Environment, RequestSpec, SavedRequest, SocketEvent } from '../../../../packages/contracts/http.ts'
@@ -17,7 +18,9 @@ export function useApiStudio({ say, add, update, onSocket }: {
 }) {
   const [draft, setDraft] = useState<HttpDraft>(emptyDraft)
   const [requests, setRequests] = useState<SavedRequest[]>([])
-  const [environments, setEnvironments] = useState<Environment[]>([])
+  const [stored, setEnvironments] = useState<Environment[]>([])
+  const environments = stored.filter((e) => e.id !== GLOBALS_ID)
+  const globals = stored.find((e) => e.id === GLOBALS_ID)
   // The request being worked on. A new one has its id already, so saving it keeps the calls made before.
   const [thread, setThread] = useState<string>(() => crypto.randomUUID())
   /** Requests that were left without being saved. They last as long as the app is open. */
@@ -33,7 +36,8 @@ export function useApiStudio({ say, add, update, onSocket }: {
   useEffect(reload, [reload])
   useEffect(() => api.onSocketEvents(onSocket), [onSocket])
 
-  const socket = isSocketUrl(draft.url, environment?.variables)
+  const own = environment?.variables ?? []
+  const socket = isSocketUrl(draft.url, [...own, ...(globals?.variables.filter((g) => !own.some((v) => v.name === g.name)) ?? [])])
 
   const connect = async () => {
     const id = crypto.randomUUID()
@@ -152,7 +156,7 @@ export function useApiStudio({ say, add, update, onSocket }: {
 
   return {
     importCollection, exportCollection, copyAs,
-    draft, socket, change, importCurl, send, save, copyCurl, copyDraft: () => copyCurl(toSpec(draft)), remove, requests, environments, environment, selectEnvironment, reload,
+    draft, socket, change, importCurl, send, save, copyCurl, copyDraft: () => copyCurl(toSpec(draft)), remove, requests, environments, globals, environment, selectEnvironment, reload,
     busy: !socket && sending > 0,
     thread,
     unsaved: unsaved.filter((u) => !requests.some((r) => r.id === u.id)),

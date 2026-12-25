@@ -128,6 +128,8 @@ try {
   await new Promise((r) => setTimeout(r, 1700))
   await screenshot('reactor')
   await click('[data-studio=api]')
+  await new Promise((r) => setTimeout(r, 900))
+  await screenshot('reactor-api')
   await click('[data-open=api]')
   await new Promise((r) => setTimeout(r, 600))
   await screenshot('no-panel')
@@ -377,6 +379,19 @@ try {
     await click('[aria-label="Run stream"] [data-step]', '2 second')
     await until('a step opens its request with the call it made', `document.querySelector('[aria-label=URL]').value === '{{base}}{{seen}}-two' && !!document.querySelector('[aria-label="Run stream"] [data-kind=http]')`)
     await until('a kept call shows its checks as they came out', `document.querySelector('[aria-label="Run stream"] [data-kind=http] [data-checks]')?.textContent.trim() === '1/1 checks'`)
+  }
+
+  {
+    // A global variable fills a request that has no environment.
+    await click('[aria-label="Saved requests"] button', '+ New request')
+    await click('[title="Variables every request can use"]')
+    await click('[role=dialog][aria-label=Environment] button', '+ Variable')
+    const rows = await evaluate(`document.querySelectorAll('[aria-label="Variable name"]').length`)
+    await set('[aria-label="Variable name"]', 'gpath', rows - 1)
+    await set('[aria-label="Variable value"]', 'from-globals', rows - 1)
+    await screenshot('globals')
+    await click('[role=dialog][aria-label=Environment] button', 'Save')
+    await until('the globals are saved, and are not an environment to select', `!document.querySelector('[role=dialog]') && ![...document.querySelector('[aria-label=Environment]').options].some((o) => o.text === 'Globals')`)
   }
 
   {

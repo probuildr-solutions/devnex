@@ -1,3 +1,4 @@
+import { GLOBALS_ID } from '../../../../packages/contracts/http.ts'
 import { confirmAction } from './confirm.tsx'
 import { useVoice } from './useVoice.ts'
 import { VoiceCore } from './VoiceCore.tsx'
@@ -373,6 +374,10 @@ export function App() {
 
   const showHistory = () => attempt('History', async () => setHistory(await api.history()))
 
+  const editGlobals = () => {
+    setStudio('api')
+    setEnvDialog({ environment: apiStudio.globals ?? { id: GLOBALS_ID, name: 'Globals', variables: [] } })
+  }
   const listed: Command[] = [
     { title: 'Studio: Data', run: () => setStudio('data') },
     { title: 'Studio: Files & Shell', run: () => setStudio('ssh') },
@@ -383,6 +388,7 @@ export function App() {
     { title: 'API: New request', run: () => { setStudio('api'); apiStudio.clear() } },
     { title: 'API: Import collection…', run: () => { setStudio('api'); void apiStudio.importCollection() } },
     { title: 'API: New environment', run: () => setEnvDialog({}) },
+    { title: 'API: Global variables', run: () => editGlobals() },
     { title: 'Connection: New database connection', run: () => setDialog({}) },
     { title: 'Query: Run', run: () => void run(draft.sql) },
     { title: 'AI: Ask about SQL…', run: () => { setStudio('data'); void askAi('write') } },
@@ -403,6 +409,7 @@ export function App() {
     { name: 'File', items: [
       { label: 'New database connection', run: () => { setStudio('data'); setDialog({}) } },
       { label: 'New environment', run: () => { setStudio('api'); setEnvDialog({}) } },
+      { label: 'Global variables', run: () => editGlobals() },
       { label: 'New request', run: () => { setStudio('api'); apiStudio.clear() } },
       { label: 'New SSH server', run: () => { setStudio('ssh'); setServerDialog({}) } },
       null,
@@ -531,6 +538,7 @@ export function App() {
       label: 'Environments',
       actions: [
         { label: '+ Env', title: 'New environment', run: () => setEnvDialog({}) },
+        { label: 'Globals', title: 'Variables every request can use', run: () => editGlobals() },
         { label: 'New call', enter: true, run: () => apiStudio.clear() },
         { label: 'Import', enter: true, run: () => void apiStudio.importCollection() },
       ],
@@ -796,7 +804,7 @@ export function App() {
           onSaved={(saved) => {
             setEnvDialog(undefined)
             apiStudio.reload()
-            if (saved) apiStudio.selectEnvironment(saved.id)
+            if (saved && saved.id !== GLOBALS_ID) apiStudio.selectEnvironment(saved.id)
           }}
         />
       )}

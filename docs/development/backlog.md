@@ -32,6 +32,7 @@
 | Reading JWTs in responses (no signature check) | [Done, first version](../api-studio/overview.md) |
 | HAR import | [Done, first version](../api-studio/overview.md) |
 | Copy as JavaScript, Python or PowerShell | [Done, first version](../api-studio/overview.md) |
+| Global variables | [Done](../api-studio/overview.md) |
 | Response checks and Copy as cURL | [Done, first version](../api-studio/overview.md) |
 | In-house WebSocket engine and live sessions | Done, see engine limits |
 

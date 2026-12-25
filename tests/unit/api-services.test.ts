@@ -1,10 +1,11 @@
+import { randomUUID } from 'node:crypto'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { writeFileSync } from 'node:fs'
 import { createApiServices } from '../../apps/desktop/main/api-services.ts'
-import { RequestSpec, type Environment, type StoredCall, type SavedRequest } from '../../packages/contracts/http.ts'
+import { GLOBALS_ID, RequestSpec, type Environment, type StoredCall, type SavedRequest } from '../../packages/contracts/http.ts'
 import { JsonStore } from '../../packages/core/profile-store.ts'
 
 let dir: string
@@ -42,6 +43,17 @@ const environment = {
 }
 
 describe('API services', () => {
+  it('falls back to a global variable, which an environment can override', async () => {
+    const { services, sent } = setup()
+    await services.saveEnvironment({ id: GLOBALS_ID, name: 'ignored', variables: [{ name: 'base', value: 'http://global', secret: false }, { name: 'key', value: 'gsecret', secret: true }] })
+    const env = await services.saveEnvironment({ name: 'Dev', variables: [{ name: 'base', value: 'http://dev', secret: false }] })
+    const request = spec({ url: '{{base}}/x', headers: [['X-K', '{{key}}']] })
+    await services.sendHttp({ executionId: randomUUID(), request })
+    await services.sendHttp({ executionId: randomUUID(), environmentId: env.id, request })
+    expect(sent.map((w) => w.request.url)).toEqual(['http://global/x', 'http://dev/x'])
+    expect(sent[1].request.headers).toContainEqual(['X-K', 'gsecret'])
+    expect((await services.listEnvironments()).find((e) => e.id === GLOBALS_ID)).toMatchObject({ name: 'Globals', variables: [{ value: 'http://global' }, { value: '' }] })
+  })
   it('fills variables on the way out and never writes or returns secrets', async () => {
     const { services, sent, files } = setup()
     const env = await services.saveEnvironment(environment)

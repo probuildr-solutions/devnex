@@ -6,7 +6,7 @@ import { toCollection } from '../../../packages/core/collection.ts'
 import { fromFile } from '../../../packages/core/openapi.ts'
 import { z } from 'zod'
 import {
-  EnvironmentInput, SavedRequestInput, SendInput, SocketOpenInput, SocketSendInput,
+  EnvironmentInput, GLOBALS_ID, SavedRequestInput, SendInput, SocketOpenInput, SocketSendInput,
   StoredCall, type Environment, type HttpResponseData, type RequestSpec, type SavedRequest,
 } from '../../../packages/contracts/http.ts'
 import type { DevNexApi } from '../../../packages/contracts/ipc.ts'
@@ -61,7 +61,7 @@ function filler(lookup: (name: string) => string | undefined) {
     })
   return { fill, missing }
 }
-const noValue = (missing: Set<string>) => new Error(`No value for ${[...missing].join(', ')} in the selected environment`)
+const noValue = (missing: Set<string>) => new Error(`No value for ${[...missing].join(', ')} in the selected environment or the global variables`)
 
 /** Replaces {{name}} and builds what goes on the wire. */
 export function resolve(request: RequestSpec, lookup: (name: string) => string | undefined) {
@@ -148,10 +148,14 @@ export function createApiServices({ requests, environments, calls, vault, http, 
 
   const wireFor = async (request: RequestSpec, environmentId?: string, signal?: AbortSignal) => {
     const env = environmentId ? environment(environmentId) : undefined
+    const globals = environments.get().find((e) => e.id === GLOBALS_ID)
     const lookup = (name: string) => {
-      const variable = env?.variables.find((v) => v.name === name)
-      if (!variable) return undefined
-      return variable.secret ? (vault.get(secretKey(env!.id, name)) ?? undefined) : variable.value
+      // The environment's own variable wins over a global one of the same name.
+      for (const scope of [env, globals]) {
+        const variable = scope?.variables.find((v) => v.name === name)
+        if (variable) return variable.secret ? (vault.get(secretKey(scope!.id, name)) ?? undefined) : variable.value
+      }
+      return undefined
     }
     const { auth } = request
     if (auth.type !== 'oauth2') return { ...resolve(request, lookup), token: undefined }
@@ -282,8 +286,10 @@ export function createApiServices({ requests, environments, calls, vault, http, 
     },
     async saveEnvironment(input) {
       const { id: given, name, variables } = EnvironmentInput.parse(input)
-      const existing = given ? environment(given) : undefined
-      const id = existing?.id ?? randomUUID()
+      // The globals do not exist until they are first saved.
+      const global = given === GLOBALS_ID
+      const existing = global ? environments.get().find((e) => e.id === given) : given ? environment(given) : undefined
+      const id = global ? GLOBALS_ID : (existing?.id ?? randomUUID())
       if (new Set(variables.map((v) => v.name)).size !== variables.length) {
         throw new Error('Variable names must be unique')
       }
@@ -296,7 +302,7 @@ export function createApiServices({ requests, environments, calls, vault, http, 
         if (!variables.some((v) => v.name === old && v.secret)) vault.delete(secretKey(id, old))
       }
       const saved: Environment = {
-        id, name,
+        id, name: global ? 'Globals' : name,
         variables: variables.map((v) => ({ ...v, value: v.secret ? '' : v.value })),
       }
       environments.set(

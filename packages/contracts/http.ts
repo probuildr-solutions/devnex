@@ -96,6 +96,9 @@ export const SavedRequestInput = z.strictObject({
 export type SavedRequestInput = z.input<typeof SavedRequestInput>
 export type SavedRequest = z.output<typeof SavedRequestInput> & { id: string }
 
+/** Global variables are kept as an environment with this id, which is never one you select. */
+export const GLOBALS_ID = '00000000-0000-4000-8000-000000000000'
+
 export const EnvironmentInput = z.strictObject({
   id: Id.optional(),
   name: z.string().trim().min(1).max(64),
