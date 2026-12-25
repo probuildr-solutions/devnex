@@ -326,6 +326,31 @@ try {
   }
 
   {
+    // A collection runs in order, passes values along, and stops at the first request that fails.
+    await evaluate(`window.devnex.listEnvironments().then(async (all) => {
+      const environmentId = all.find((e) => e.name === 'E2E').id
+      const auth = { type: 'bearer', token: '{{token}}' }
+      const save = (name, url, more) => window.devnex.saveRequest({ name, collection: 'Flow', environmentId, request: { method: 'GET', url, auth, ...more } })
+      await save('1 first', '{{base}}/one', { captures: [{ name: 'seen', from: 'json', target: '$.path' }] })
+      await save('2 second', '{{base}}{{seen}}-two', { assertions: [{ type: 'json', target: '$.path', op: '==', value: '/one-two' }] })
+      await save('3 stops', '{{base}}/{{nothing}}')
+      await save('4 never', '{{base}}/four')
+    })`)
+    const runs = `document.querySelectorAll('[aria-label="Run stream"] [data-kind=collection]')`
+    const last = `[...${runs}].at(-1)`
+    await click('[title="Run Demo"]')
+    await until('running a collection asks first', `document.querySelector('[role=alertdialog]')?.textContent.includes('1 request(s) from "Demo"')`)
+    await click('[data-confirm]')
+    await until('a failed check fails the run', `${last}?.querySelector('[data-status]').textContent === 'Failed' && ${last}.textContent.includes('1 check(s) failed')`)
+    await click('[title="Run Flow"]')
+    await click('[data-confirm]')
+    await until('values pass along and the run stops at the first failure', `[...(${last}?.querySelectorAll('[data-step]') ?? [])].map((n) => n.dataset.step).join() === 'passed,passed,failed,skipped'`)
+    await screenshot('collection-run')
+    await click('[aria-label="Run stream"] [data-step]', '2 second')
+    await until('a step opens its request with the call it made', `document.querySelector('[aria-label=URL]').value === '{{base}}{{seen}}-two' && !!document.querySelector('[aria-label="Run stream"] [data-kind=http]')`)
+  }
+
+  {
     await screenshot('studio')
     await click('[data-core]')
     await until('the core opens the reactor', `getComputedStyle(document.querySelector('.reactor')).visibility === 'visible'`)

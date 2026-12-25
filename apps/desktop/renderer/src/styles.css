@@ -157,6 +157,7 @@ h1, h2, h3 { font-family: var(--font-display); }
 [data-kind='ws'] article > header::before { content: 'OP-' counter(op, decimal-leading-zero) ' SOCKET'; }
 [data-kind='ssh'] article > header::before { content: 'OP-' counter(op, decimal-leading-zero) ' SHELL'; }
 [data-kind='tunnel'] article > header::before { content: 'OP-' counter(op, decimal-leading-zero) ' TUNNEL'; }
+[data-kind='collection'] article > header::before { content: 'OP-' counter(op, decimal-leading-zero) ' RUN'; }
 [data-kind='job'] article > header::before { content: 'OP-' counter(op, decimal-leading-zero) ' TRANSFER'; }
 [data-kind='ai'] article { --accent: var(--signal); }
 [data-kind='ai'] article > header::before { content: 'OP-' counter(op, decimal-leading-zero) ' ASSIST'; }

@@ -108,6 +108,15 @@ writes it out as 2.1. Folders become collections named `Collection / Folder`.
 - Typed-in tokens, passwords, keys and sensitive headers are blanked, as when saving. Anything secret
   written into a URL or body is kept as it is, and is therefore in an export too.
 
+## Running a collection
+
+**▶** beside a collection in the Atlas sends its requests one after another, after asking. They go in name
+order, so name them `1 sign in`, `2 list` and so on. Each uses its own saved environment, and values
+captured from one response are there for the next. A request fails on an error, a status of 400 or more, a
+failed check or a capture that found nothing; the run stops there and the rest are not sent. WebSocket
+requests are skipped. The card lists each result and opens a request when clicked; each request keeps the
+call made. Requests are sent as saved, so a secret typed directly into one was blanked: use a variable.
+
 ## WebSocket
 
 A `ws://` or `wss://` URL turns **Send** into **Connect**. The session is a card with the traffic in
@@ -123,6 +132,5 @@ Engines: [HTTP](../../native/protocol-engines/http/README.md),
 
 ## Still to do
 
-JWT tools, global variables, nested folders, scripts, running a sequence of requests,
-response comparison, YAML OpenAPI files, import of HAR files, more code generation targets, and
+JWT tools, global variables, nested folders, scripts, response comparison, YAML OpenAPI files, import of HAR files, more code generation targets, and
 checks on WebSocket messages.

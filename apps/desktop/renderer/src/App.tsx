@@ -18,6 +18,7 @@ import { Reactor, type ReactorMenu } from './Reactor.tsx'
 import { ConfirmHost } from './confirm.tsx'
 import { AskAiDialog, type Asking, type AiTask } from './AskAiDialog.tsx'
 import { ApiAtlas } from './ApiAtlas.tsx'
+import { CollectionCard, runSteps, stepsFor, type CollectionRun } from './CollectionCard.tsx'
 import { Atlas } from './Atlas.tsx'
 import { FollowUpDialog } from './FollowUpDialog.tsx'
 import { DebugApiDialog } from './DebugApiDialog.tsx'
@@ -45,7 +46,7 @@ import { useApiStudio } from './useApiStudio.ts'
 import { useTransfers } from './useTransfers.ts'
 
 /** Old cards are dropped so a long session does not keep every result in memory. */
-type StreamRun = Run | HttpRun | SocketRun | SshRun | TunnelRun | JobRun | AiRun
+type StreamRun = Run | HttpRun | SocketRun | SshRun | TunnelRun | JobRun | AiRun | CollectionRun
 type Studio = 'data' | 'api' | 'ssh'
 
 const MAX_RUNS = 30
@@ -103,7 +104,7 @@ export function App() {
     }
     return next
   }), [])
-  const patchRun = (id: string, change: Partial<Run> | Partial<HttpRun> | Partial<SocketRun> | Partial<SshRun> | Partial<TunnelRun> | Partial<AiRun>, onlyIfStatus?: string) =>
+  const patchRun = (id: string, change: Partial<Run> | Partial<HttpRun> | Partial<SocketRun> | Partial<SshRun> | Partial<TunnelRun> | Partial<AiRun> | Partial<CollectionRun>, onlyIfStatus?: string) =>
     setRuns((all) => all.map((r) =>
       r.id === id && (!onlyIfStatus || r.status === onlyIfStatus) ? ({ ...r, ...change } as StreamRun) : r))
   const onSocket = useCallback((events: SocketEvent[]) => setRuns((all) => applySocketEvents(all, events)), [])
@@ -156,6 +157,46 @@ export function App() {
   useEffect(() => {
     stream.current?.scrollTo({ top: stream.current.scrollHeight })
   }, [runs, apiStudio.thread])
+
+  // Collections being run, so that Cancel reaches the request in flight and stops the ones after it.
+  const running = useRef(new Map<string, { stop: boolean; executionId?: string }>())
+  const threadNow = useRef(apiStudio.thread)
+  threadNow.current = apiStudio.thread
+  const runCollection = async (collection: string) => {
+    const requests = apiStudio.requests
+      .filter((r) => r.collection === collection && !/^\s*wss?:/i.test(r.request.url))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+    const title = collection || 'Unfiled'
+    if (!requests.length) return say(`There is nothing to run in ${title}`, true)
+    const methods = [...new Set(requests.map((r) => r.request.method))].map((m) => `${requests.filter((r) => r.request.method === m).length} ${m}`).join(', ')
+    if (!(await confirmAction(`Send ${requests.length} request(s) from "${title}", one after another (${methods})?`, 'Run'))) return
+    const id = crypto.randomUUID()
+    const state: { stop: boolean; executionId?: string } = { stop: false }
+    running.current.set(id, state)
+    addRun({ kind: 'collection', id, title, startedAt: Date.now(), status: 'running', steps: stepsFor(requests) })
+    await runSteps(requests, {
+      send: (saved, executionId) => {
+        state.executionId = executionId
+        return api.sendHttp({ executionId, environmentId: saved.environmentId, request: saved.request })
+      },
+      keep: (saved, call) => {
+        const environmentName = apiStudio.environments.find((e) => e.id === saved.environmentId)?.name
+        kept.current.add(call.id)
+        void api.keepCall({ requestId: saved.id, call: { ...call, environmentName } }).catch((e: Error) => say(e.message, true))
+        if (threadNow.current === saved.id) addRun({ ...call, environmentName, thread: saved.id } as StreamRun)
+      },
+      show: (steps, status) => patchRun(id, { steps, status }),
+      stopped: () => state.stop,
+    })
+    running.current.delete(id)
+    apiStudio.reload()
+  }
+  const cancelCollection = (id: string) => {
+    const state = running.current.get(id)
+    if (!state) return
+    state.stop = true
+    if (state.executionId) apiStudio.cancel(state.executionId)
+  }
 
   // A saved request brings back its calls, and keeps each one that finishes in it.
   const kept = useRef(new Set<string>())
@@ -557,7 +598,7 @@ export function App() {
 
       <div className="flex min-h-0 flex-1 gap-3">
         {studio === 'api' && atlas && (
-          <ApiAtlas unsaved={apiStudio.unsaved} onResume={apiStudio.resume} onDiscard={apiStudio.discard} onNew={apiStudio.clear} requests={apiStudio.requests} activeId={apiStudio.draft.savedId} onOpen={apiStudio.open} onDelete={apiStudio.remove} onImport={() => void apiStudio.importCollection()} onExport={(c) => void apiStudio.exportCollection(c)} />
+          <ApiAtlas onRun={(c) => void runCollection(c)} unsaved={apiStudio.unsaved} onResume={apiStudio.resume} onDiscard={apiStudio.discard} onNew={apiStudio.clear} requests={apiStudio.requests} activeId={apiStudio.draft.savedId} onOpen={apiStudio.open} onDelete={apiStudio.remove} onImport={() => void apiStudio.importCollection()} onExport={(c) => void apiStudio.exportCollection(c)} />
         )}
         {studio === 'ssh' && atlas && (
           <RemoteAtlas sessionId={activeShell?.id} title={activeShell?.serverName} transfers={sshStudio.transfers} onClear={sshStudio.clearTransfers} />
@@ -595,6 +636,8 @@ export function App() {
               <div key={r.id} data-kind={r.kind} className={`shrink-0 ${i === 0 ? 'mt-auto' : ''}`}>
                 {r.kind === 'ai' ? (
                   <AiCard run={r} onFollowUp={() => setFollowing(r)} onUse={(sql) => { setStudio('data'); load(sql) }} onCancel={() => cancelAi(r.id)} onDismiss={() => dropRun(r.id)} />
+                ) : r.kind === 'collection' ? (
+                  <CollectionCard run={r} onOpen={(requestId) => { const saved = apiStudio.requests.find((s) => s.id === requestId); if (saved) { setStudio('api'); apiStudio.open(saved) } }} onCancel={() => cancelCollection(r.id)} onDismiss={() => dropRun(r.id)} />
                 ) : r.kind === 'job' ? (
                   <JobCard run={r} onCancel={() => transfers.cancel(r.id)} onDismiss={() => dropRun(r.id)} />
                 ) : r.kind === 'tunnel' ? (

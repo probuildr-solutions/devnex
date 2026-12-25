@@ -27,6 +27,7 @@
 | Postman collection import and export | [Done, first version](../api-studio/overview.md) |
 | OAuth 2: client credentials and browser sign-in | [Done, first version](../api-studio/overview.md) |
 | Request chaining: response values into variables | [Done, first version](../api-studio/overview.md) |
+| Running a collection in order | [Done, first version](../api-studio/overview.md) |
 | Response checks and Copy as cURL | [Done, first version](../api-studio/overview.md) |
 | In-house WebSocket engine and live sessions | Done, see engine limits |
 
