@@ -42,7 +42,7 @@ export function SocketCard({ run, onSend, onClose, onReuse, onDebug, onDismiss }
 
   return (
     <article className="glass rise relative overflow-hidden">
-      <div className={`absolute inset-y-0 left-0 w-1 ${run.status === 'error' ? 'bg-danger' : 'bg-accent'}`} />
+      <div className={`absolute inset-y-0 left-0 w-px ${run.status === 'error' ? 'bg-danger' : 'bg-accent'}`} />
       <header className="flex items-center gap-2 py-1.5 pl-4 pr-2 text-xs text-muted">
         <span data-status className={`rounded-full px-2 font-semibold ${tone}`}>{label}</span>
         {run.environmentName && <span className="font-semibold text-text">{run.environmentName}</span>}
@@ -68,7 +68,7 @@ export function SocketCard({ run, onSend, onClose, onReuse, onDebug, onDismiss }
             ref={log}
             role="log"
             aria-label="Messages"
-            className="max-h-72 select-text overflow-auto py-1 pl-4 pr-3 font-mono text-xs"
+            className="fade-y max-h-72 select-text overflow-auto py-1 pl-4 pr-3 font-mono text-xs"
             onScroll={(e) => {
               const el = e.currentTarget
               follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 20

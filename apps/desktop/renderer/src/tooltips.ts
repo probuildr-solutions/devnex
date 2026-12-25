@@ -6,6 +6,8 @@ export function installTooltips(): void {
   tip.setAttribute('role', 'tooltip')
   let held: { element: Element; title: string } | undefined
   let timer = 0
+  let pointer = { x: 0, y: 0 }
+  document.addEventListener('pointermove', (event) => (pointer = { x: event.clientX, y: event.clientY }), true)
 
   const release = () => {
     window.clearTimeout(timer)
@@ -14,6 +16,7 @@ export function installTooltips(): void {
     held = undefined
   }
   document.addEventListener('pointerover', (event) => {
+    pointer = { x: event.clientX, y: event.clientY }
     const target = event.target as Element
     if (held?.element.contains(target)) return
     release()
@@ -28,9 +31,13 @@ export function installTooltips(): void {
       if (!element.isConnected) return
       tip.textContent = title
       document.body.append(tip)
-      const at = element.getBoundingClientRect()
+      // A reactor segment is a full-size box clipped to its shape, so its box says nothing about where
+      // it is seen. Its hint goes under the pointer instead.
+      const sector = element.matches('.sector')
+      const at = sector ? new DOMRect(pointer.x, pointer.y, 0, 16) : element.getBoundingClientRect()
       const below = at.bottom + 6 + tip.offsetHeight < window.innerHeight
-      tip.style.left = `${Math.max(6, Math.min(at.left, window.innerWidth - tip.offsetWidth - 6))}px`
+      const left = sector ? at.left - tip.offsetWidth / 2 : at.left
+      tip.style.left = `${Math.max(6, Math.min(left, window.innerWidth - tip.offsetWidth - 6))}px`
       tip.style.top = `${below ? at.bottom + 6 : at.top - tip.offsetHeight - 6}px`
     }, 450)
   })

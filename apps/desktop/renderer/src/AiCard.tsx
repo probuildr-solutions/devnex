@@ -5,6 +5,7 @@ import type { AiAnswer } from '../../../../packages/contracts/ai.ts'
 export interface AiRun {
   kind: 'ai'
   id: string
+  thread?: string
   title: string
   model: string
   startedAt: number
@@ -23,7 +24,7 @@ export function AiCard({ run, onUse, onFollowUp, onCancel, onDismiss }: {
   const statements = run.answer?.statements ?? []
   return (
     <article className="glass rise relative overflow-hidden">
-      <div className={`absolute inset-y-0 left-0 w-1 ${run.status === 'error' ? 'bg-danger' : 'bg-accent'}`} />
+      <div className={`absolute inset-y-0 left-0 w-px ${run.status === 'error' ? 'bg-danger' : 'bg-accent'}`} />
       <header className="flex items-center gap-2 py-1.5 pl-4 pr-2 text-xs text-muted">
         <span className="font-semibold text-accent">✦ AI</span>
         <span className="min-w-0 truncate font-semibold text-text">{run.title}</span>
@@ -45,7 +46,7 @@ export function AiCard({ run, onUse, onFollowUp, onCancel, onDismiss }: {
       </header>
       {run.status === 'running' && <Loader label="ANALYSING" />}
       {run.answer && (
-        <div data-answer className="max-h-80 select-text overflow-auto whitespace-pre-wrap border-t border-line py-2 pl-4 pr-3 text-xs">{run.answer.text}</div>
+        <div data-answer className="fade-y max-h-80 select-text overflow-auto whitespace-pre-wrap border-t border-line py-2 pl-4 pr-3 text-xs">{run.answer.text}</div>
       )}
       {run.answer?.truncated && <p className="m-0 pb-2 pl-4 text-xs text-warn">The answer reached the length limit and is incomplete.</p>}
       {run.error && <p role="alert" className="m-0 select-text border-t border-line py-2 pl-4 pr-3 text-danger">{run.error}</p>}

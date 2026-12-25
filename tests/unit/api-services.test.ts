@@ -1,10 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { writeFileSync } from 'node:fs'
 import { createApiServices } from '../../apps/desktop/main/api-services.ts'
-import { RequestSpec, type Environment, type HttpHistoryEntry, type SavedRequest } from '../../packages/contracts/http.ts'
+import { RequestSpec, type Environment, type StoredCall, type SavedRequest } from '../../packages/contracts/http.ts'
 import { JsonStore } from '../../packages/core/profile-store.ts'
 
 let dir: string
@@ -14,16 +14,21 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }))
 function setup() {
   const secrets = new Map<string, string>()
   const sent: any[] = []
+  const store = (id: string) => new JsonStore<StoredCall[]>(join(dir, `calls-${id}.json`), [])
   const services = createApiServices({
     requests: new JsonStore<SavedRequest[]>(join(dir, 'requests.json'), []),
     environments: new JsonStore<Environment[]>(join(dir, 'environments.json'), []),
-    httpHistory: new JsonStore<HttpHistoryEntry[]>(join(dir, 'http-history.json'), []),
+    calls: {
+      get: (id) => store(id).get(),
+      set: (id, list) => store(id).set(list),
+      remove: (id) => rmSync(join(dir, `calls-${id}.json`), { force: true }),
+    },
     vault: { set: (k, v) => void secrets.set(k, v), get: (k) => secrets.get(k) ?? null, delete: (k) => void secrets.delete(k) },
     http: { call: async <T>(_m: string, params: unknown) => (sent.push(params), { status: 200, headers: [], body: '{"id":"CAPTURED-VALUE","next":"next.test"}' } as T) },
     oauth: { token: async (s, o) => (sent.push({ oauth: s, ...o }), 'ISSUED-TOKEN'), forget: () => {}, issued: () => [] },
     files: { pickImport: async () => join(dir, 'in.json'), pickExport: async () => join(dir, 'out.json') },
   })
-  const files = () => ['requests', 'environments', 'http-history']
+  const files = () => readdirSync(dir).filter((f) => /^(requests|environments|calls-)/.test(f)).map((f) => f.replace(/\.json$/, ''))
     .map((f) => { try { return readFileSync(join(dir, `${f}.json`), 'utf8') } catch { return '' } })
     .join()
   return { services, secrets, sent, files }
@@ -52,7 +57,7 @@ describe('API services', () => {
     expect(files()).not.toContain('T0PSECRET')
   })
 
-  it('blanks typed-in credentials in saved requests and history', async () => {
+  it('blanks typed-in credentials in saved requests', async () => {
     const { services, sent, files } = setup()
     const request = spec({
       headers: [['Authorization', 'Bearer literal-1'], ['X-API-Key', 'literal-2'], ['Cookie', '{{cookie}}']],
@@ -63,6 +68,33 @@ describe('API services', () => {
     await services.sendHttp({ executionId, request: { ...request, headers: [['X-API-Key', 'literal-2']] } })
     expect(sent[0].request.headers[0]).toEqual(['X-API-Key', 'literal-2'])
     expect(files()).not.toMatch(/literal-/)
+  })
+
+  it('keeps a saved request\'s calls, without credentials, until the request is deleted', async () => {
+    const { services, files } = setup()
+    const env = await services.saveEnvironment(environment)
+    const request = spec({ auth: { type: 'bearer', token: 'typed-literal' } })
+    const call = {
+      kind: 'http' as const, id: executionId, request, startedAt: 1, status: 'done' as const,
+      response: {
+        status: 200, statusText: 'OK', httpVersion: '1.1', headers: [['Set-Cookie', 'sid=literal-cookie'], ['X-Echo', 'T0PSECRET']] as [string, string][],
+        body: 'you sent T0PSECRET', bodyBytes: 18, truncated: false, durationMs: 1, firstByteMs: 1, finalUrl: 'http://x', redirects: 0, secure: false,
+      },
+    }
+    const id = 'a1b2c3d4-1111-4222-8333-444455556666'
+    await services.keepCall({ requestId: id, call })
+    expect(await services.requestCalls(id)).toEqual([])
+    await services.saveRequest({ id, name: 'me', request })
+    await services.keepCall({ requestId: id, call })
+    await services.keepCall({ requestId: id, call })
+    expect(await services.requestCalls(id)).toHaveLength(1)
+    expect(env.id).toBeTruthy()
+    expect(files()).not.toMatch(/T0PSECRET|typed-literal|literal-cookie/)
+    await services.dropCall({ requestId: id, callId: executionId })
+    expect(await services.requestCalls(id)).toEqual([])
+    await services.keepCall({ requestId: id, call })
+    await services.deleteRequest(id)
+    expect(await services.requestCalls(id)).toEqual([])
   })
 
   it('names variables that have no value', async () => {

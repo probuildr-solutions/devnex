@@ -51,7 +51,7 @@ export function TerminalCard({ run, active, onActivate, onDisconnect, onReconnec
 
   return (
     <article className={`glass rise relative shrink-0 overflow-hidden ${active ? 'border-accent/60' : ''}`} onFocus={onActivate}>
-      <div className={`absolute inset-y-0 left-0 w-1 ${run.status === 'error' ? 'bg-danger' : 'bg-accent'}`} />
+      <div className={`absolute inset-y-0 left-0 w-px ${run.status === 'error' ? 'bg-danger' : 'bg-accent'}`} />
       <header className="flex items-center gap-2 py-1.5 pl-4 pr-2 text-xs text-muted">
         <span data-status className={`rounded-full px-2 font-semibold ${tone}`}>{label}</span>
         <span className="font-semibold text-text">{run.serverName}</span>

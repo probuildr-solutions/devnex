@@ -21,7 +21,7 @@
 | Item | Status |
 | --- | --- |
 | In-house HTTP/1.1 and HTTPS engine | Done, see engine limits |
-| Requests, environments, saved requests, history | Done, first version |
+| Requests, environments, saved requests with their calls | Done, first version |
 | API key auth, import from cURL |  [Done, first version](../api-studio/overview.md) |
 | OpenAPI 3 and Swagger 2 import (JSON) | [Done, first version](../api-studio/overview.md) |
 | Postman collection import and export | [Done, first version](../api-studio/overview.md) |

@@ -118,7 +118,7 @@ export function RemoteAtlas({ sessionId, title, transfers, onClear }: {
             </form>
           )}
           {error && <p role="alert" className="m-0 select-text text-xs text-danger">{error}</p>}
-          <div className={`min-h-0 flex-1 space-y-0.5 overflow-auto ${busy ? 'opacity-60' : ''}`}>
+          <div className={`fade-y min-h-0 flex-1 space-y-0.5 overflow-auto ${busy ? 'opacity-60' : ''}`}>
             {entries.map((entry) => {
               const path = join(here!, entry.name)
               const open = entry.kind === 'directory' || entry.kind === 'link'

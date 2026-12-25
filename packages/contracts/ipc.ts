@@ -1,7 +1,7 @@
 // Contract between renderer, main process and database host. All renderer input is validated with these.
 import { z } from 'zod'
 import type {
-  Environment, EnvironmentInput, HttpHistoryEntry, HttpResponseData, SavedRequest, SavedRequestInput, SendInput, SocketOpenInput, SocketSendInput,
+  Environment, EnvironmentInput, HttpResponseData, SavedRequest, SavedRequestInput, SendInput, SocketOpenInput, SocketSendInput, StoredCall,
 } from './http.ts'
 import type {
   ChmodInput, Listing, PathInput, RemoveInput, RenameInput, Server, ServerInput, StartTunnelInput, Tunnel, TunnelInput, ShellAck, ShellData, ShellInput, ShellSize,
@@ -113,7 +113,10 @@ export interface DevNexApi {
   listEnvironments(): Promise<Environment[]>
   saveEnvironment(input: EnvironmentInput): Promise<Environment>
   deleteEnvironment(id: string): Promise<void>
-  httpHistory(): Promise<HttpHistoryEntry[]>
+  /** The calls kept with a saved request, oldest first. */
+  requestCalls(requestId: string): Promise<StoredCall[]>
+  keepCall(input: { requestId: string; call: StoredCall }): Promise<void>
+  dropCall(input: { requestId: string; callId: string }): Promise<void>
 
   listServers(): Promise<Server[]>
   saveServer(input: ServerInput): Promise<Server>
@@ -156,7 +159,7 @@ export const CHANNELS: (keyof DevNexApi)[] = [
   'databases', 'tables', 'columns', 'query', 'cancel', 'transaction', 'history', 'exportData', 'importData', 'runSqlFile', 'cancelJob',
   'copyText', 'getAiSettings', 'saveAiSettings', 'deleteAiSettings', 'prepareAi', 'prepareApiAi', 'prepareSchemaAi', 'prepareFollowUpAi', 'prepareSocketAi', 'askAi', 'cancelAi',
   'sendHttp', 'cancelHttp', 'openSocket', 'sendSocket', 'closeSocket', 'listRequests', 'saveRequest', 'deleteRequest', 'importCollection', 'exportCollection',
-  'listEnvironments', 'saveEnvironment', 'deleteEnvironment', 'httpHistory',
+  'listEnvironments', 'saveEnvironment', 'deleteEnvironment', 'requestCalls', 'keepCall', 'dropCall',
   'listServers', 'saveServer', 'deleteServer', 'forgetHostKey', 'chooseKeyFile',
   'openShell', 'sendShell', 'resizeShell', 'ackShell', 'closeShell',
   'listDirectory', 'makeDirectory', 'removeRemote', 'renameRemote', 'chmodRemote',

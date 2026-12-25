@@ -29,7 +29,7 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
             else if (e.key === 'ArrowUp') { e.preventDefault(); setIndex(Math.max(index - 1, 0)) }
           }}
         />
-        <div className="max-h-72 overflow-auto py-1">
+        <div className="fade-y max-h-72 overflow-auto py-1">
           {matches.map((c, i) => (
             <button key={c.title} className={`row px-3 py-1 ${i === index ? 'bg-raised' : ''}`} onMouseEnter={() => setIndex(i)} onClick={() => choose(c)}>
               {c.title}

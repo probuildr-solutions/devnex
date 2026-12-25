@@ -7,7 +7,7 @@ import { fromFile } from '../../../packages/core/openapi.ts'
 import { z } from 'zod'
 import {
   EnvironmentInput, SavedRequestInput, SendInput, SocketOpenInput, SocketSendInput,
-  type Environment, type HttpHistoryEntry, type HttpResponseData, type RequestSpec, type SavedRequest,
+  StoredCall, type Environment, type HttpResponseData, type RequestSpec, type SavedRequest,
 } from '../../../packages/contracts/http.ts'
 import type { DevNexApi } from '../../../packages/contracts/ipc.ts'
 import type { JsonStore } from '../../../packages/core/profile-store.ts'
@@ -17,7 +17,8 @@ import type { OAuth, OAuthSettings } from './oauth.ts'
 export interface ApiDeps {
   requests: JsonStore<SavedRequest[]>
   environments: JsonStore<Environment[]>
-  httpHistory: JsonStore<HttpHistoryEntry[]>
+  /** One list of calls per saved request. */
+  calls: { get(requestId: string): StoredCall[]; set(requestId: string, calls: StoredCall[]): void; remove(requestId: string): void }
   vault: Vault
   http: { call<T>(method: string, params: unknown): Promise<T> }
   oauth: OAuth
@@ -27,7 +28,7 @@ export interface ApiDeps {
 
 type ApiMethods = Pick<DevNexApi,
   'sendHttp' | 'cancelHttp' | 'openSocket' | 'sendSocket' | 'closeSocket' | 'listRequests' | 'saveRequest' | 'deleteRequest' | 'importCollection' | 'exportCollection' |
-  'listEnvironments' | 'saveEnvironment' | 'deleteEnvironment' | 'httpHistory'>
+  'listEnvironments' | 'saveEnvironment' | 'deleteEnvironment' | 'requestCalls' | 'keepCall' | 'dropCall'>
 
 const secretKey = (environment: string, name: string) => `env:${environment}:${name}`
 const SENSITIVE_HEADER = /^(authorization|proxy-authorization|cookie)$|api[-_]?key|token|secret/i
@@ -109,7 +110,31 @@ export function secretValues(environments: JsonStore<Environment[]>, vault: Vaul
     e.variables.filter((v) => v.secret).flatMap((v) => vault.get(secretKey(e.id, v.name)) ?? []))
 }
 
-export function createApiServices({ requests, environments, httpHistory, vault, http, files, oauth }: ApiDeps): ApiMethods {
+/** How many calls a request keeps, and how much of each body. */
+const KEPT_CALLS = 30
+const KEPT_BODY = 200_000
+
+/** What of a call may be written to disk: no typed credentials, cookies or stored secret values. */
+function storable(call: StoredCall, secrets: string[]): StoredCall {
+  const mask = (text: string) => secrets.reduce((all, secret) => (secret.length < 4 ? all : all.replaceAll(secret, '•••')), text)
+  const request = scrub(call.request)
+  if (call.kind === 'ws') return { ...call, request, messages: call.messages.map((m) => ({ ...m, text: mask(m.text) })) }
+  const { response } = call
+  if (!response) return { ...call, request }
+  return {
+    ...call,
+    request,
+    response: {
+      ...response,
+      finalUrl: mask(response.finalUrl),
+      headers: response.headers.map(([n, v]): [string, string] => [n, SENSITIVE_HEADER.test(n) || /^set-cookie$/i.test(n) ? '•••' : mask(v)]),
+      body: response.body === null ? null : mask(response.body).slice(0, KEPT_BODY),
+      truncated: response.truncated || (response.body?.length ?? 0) > KEPT_BODY,
+    },
+  }
+}
+
+export function createApiServices({ requests, environments, calls, vault, http, files, oauth }: ApiDeps): ApiMethods {
   const environment = (id: string): Environment => {
     const found = environments.get().find((e) => e.id === id)
     if (!found) throw new Error('Unknown environment')
@@ -142,16 +167,6 @@ export function createApiServices({ requests, environments, httpHistory, vault, 
     wire.headers.push(['Authorization', `Bearer ${token}`])
     return { ...wire, token }
   }
-  /** Call when the request starts. History keeps the template, so filled-in secrets never reach it. */
-  const recorder = (request: RequestSpec) => {
-    const started = Date.now()
-    return (status?: number) =>
-      httpHistory.set(
-        [{ at: new Date(started).toISOString(), request: scrub(request), status, durationMs: Date.now() - started },
-          ...httpHistory.get()].slice(0, 200),
-      )
-  }
-
   /** Saves values from a response into the environment. A variable it creates is a secret one. */
   const capture = (request: RequestSpec, response: HttpResponseData, environmentId?: string) => {
     const found = extract(request.captures, response)
@@ -177,15 +192,7 @@ export function createApiServices({ requests, environments, httpHistory, vault, 
     async openSocket(input) {
       const { sessionId, environmentId, request } = SocketOpenInput.parse(input)
       const { url, headers, verifyTls } = await wireFor({ ...request, bodyType: 'none' }, environmentId)
-      const record = recorder(request)
-      try {
-        const opened = await http.call<{ protocol: string }>('openSocket', { sessionId, options: { url, headers, verifyTls } })
-        record(101)
-        return opened
-      } catch (error) {
-        record()
-        throw error
-      }
+      return http.call<{ protocol: string }>('openSocket', { sessionId, options: { url, headers, verifyTls } })
     },
     async sendSocket(input) {
       await http.call('sendSocket', SocketSendInput.parse(input))
@@ -198,16 +205,9 @@ export function createApiServices({ requests, environments, httpHistory, vault, 
       const controller = new AbortController()
       signingIn.set(executionId, controller)
       const { token, ...wire } = await wireFor(request, environmentId, controller.signal).finally(() => signingIn.delete(executionId))
-      const record = recorder(request)
-      try {
-        const response = await http.call<HttpResponseData>('send', { executionId, request: wire })
-        record(response.status)
-        if (token && response.status === 401) oauth.forget(token)
-        return request.captures.length ? { ...response, captured: capture(request, response, environmentId) } : response
-      } catch (error) {
-        record()
-        throw error
-      }
+      const response = await http.call<HttpResponseData>('send', { executionId, request: wire })
+      if (token && response.status === 401) oauth.forget(token)
+      return request.captures.length ? { ...response, captured: capture(request, response, environmentId) } : response
     },
     async cancelHttp(id) {
       const executionId = z.uuid().parse(id)
@@ -254,7 +254,24 @@ export function createApiServices({ requests, environments, httpHistory, vault, 
       return chosen.length
     },
     async deleteRequest(id) {
-      requests.set(requests.get().filter((r) => r.id !== z.uuid().parse(id)))
+      const gone = z.uuid().parse(id)
+      requests.set(requests.get().filter((r) => r.id !== gone))
+      calls.remove(gone)
+    },
+    async requestCalls(id) {
+      return calls.get(z.uuid().parse(id))
+    },
+    async keepCall(input) {
+      const id = z.uuid().parse(input.requestId)
+      if (!requests.get().some((r) => r.id === id)) return
+      const call = storable(StoredCall.parse(input.call), secretValues(environments, vault))
+      calls.set(id, [...calls.get(id).filter((c) => c.id !== call.id), call].sort((a, b) => a.startedAt - b.startedAt).slice(-KEPT_CALLS))
+    },
+    async dropCall(input) {
+      const id = z.uuid().parse(input.requestId)
+      const kept = calls.get(id)
+      const next = kept.filter((c) => c.id !== z.uuid().parse(input.callId))
+      if (next.length < kept.length) calls.set(id, next)
     },
 
     async listEnvironments() {
@@ -288,9 +305,6 @@ export function createApiServices({ requests, environments, httpHistory, vault, 
       const found = environment(z.uuid().parse(raw))
       for (const v of found.variables) if (v.secret) vault.delete(secretKey(found.id, v.name))
       environments.set(environments.get().filter((e) => e.id !== found.id))
-    },
-    async httpHistory() {
-      return httpHistory.get()
     },
   }
 }

@@ -6,6 +6,7 @@ import type { ConnectionStatus } from '../../../../packages/contracts/driver.ts'
 import type { Server } from '../../../../packages/contracts/ssh.ts'
 import type { AiPreview } from '../../../../packages/contracts/ai.ts'
 import type { Environment, SocketEvent } from '../../../../packages/contracts/http.ts'
+import type { StoredCall } from '../../../../packages/contracts/http.ts'
 import type { HistoryEntry, Profile } from '../../../../packages/contracts/ipc.ts'
 import { AiCard, type AiRun } from './AiCard.tsx'
 import { AiSettingsDialog } from './AiSettingsDialog.tsx'
@@ -106,7 +107,12 @@ export function App() {
     setRuns((all) => all.map((r) =>
       r.id === id && (!onlyIfStatus || r.status === onlyIfStatus) ? ({ ...r, ...change } as StreamRun) : r))
   const onSocket = useCallback((events: SocketEvent[]) => setRuns((all) => applySocketEvents(all, events)), [])
-  const dropRun = (id: string) => setRuns((all) => all.filter((r) => r.id !== id))
+  // Closing a card also takes it out of the request that kept it.
+  const dropRun = (id: string) => {
+    const run = runs.find((r) => r.id === id)
+    if (run && 'thread' in run && run.thread && kept.current.has(id)) void api.dropCall({ requestId: run.thread, callId: id })
+    setRuns((all) => all.filter((r) => r.id !== id))
+  }
   const closeSessions = useCallback((id: string | undefined, reason: string) =>
     setRuns((all) => all.map((r) =>
       (r.kind === 'ssh' || r.kind === 'tunnel') && (!id || r.id === id) && (r.status === 'open' || r.status === 'connecting')
@@ -145,9 +151,48 @@ export function App() {
     const timer = setTimeout(() => setNotice(undefined), notice.bad ? 8000 : 3500)
     return () => clearTimeout(timer)
   }, [notice])
+  // API cards belong to the request they were made in. What is still running shows wherever you are.
+  const visible = runs.filter((r) => !('thread' in r) || r.thread === undefined || r.thread === apiStudio.thread || isLive(r) || r.status === 'running')
   useEffect(() => {
     stream.current?.scrollTo({ top: stream.current.scrollHeight })
-  }, [runs])
+  }, [runs, apiStudio.thread])
+
+  // A saved request brings back its calls, and keeps each one that finishes in it.
+  const kept = useRef(new Set<string>())
+  const savedThread = apiStudio.requests.some((r) => r.id === apiStudio.thread) ? apiStudio.thread : undefined
+  useEffect(() => {
+    if (!savedThread) return
+    api.requestCalls(savedThread).then((calls) => setRuns((all) => {
+      const here = new Set(all.map((r) => r.id))
+      for (const call of calls) kept.current.add(call.id)
+      const missing = calls.filter((c) => !here.has(c.id)).map((c): StreamRun => ({ ...c, thread: savedThread }))
+      return missing.length ? [...all, ...missing].sort((a, b) => a.startedAt - b.startedAt) : all
+    }), (e: Error) => say(e.message, true))
+  }, [savedThread, say])
+  useEffect(() => {
+    for (const r of runs) {
+      if ((r.kind !== 'http' && r.kind !== 'ws') || isLive(r) || r.status === 'running' || kept.current.has(r.id)) continue
+      const { thread, ...call } = r
+      if (!thread || !apiStudio.requests.some((s) => s.id === thread)) continue
+      kept.current.add(r.id)
+      api.keepCall({ requestId: thread, call: call as StoredCall }).catch((e: Error) => say(e.message, true))
+    }
+  }, [runs, apiStudio.requests, say])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = stream.current
+      const from = e.target as HTMLElement
+      if (!el || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || el.contains(from)) return
+      if (from.closest('input, textarea, select, [contenteditable=true], .xterm, [role=dialog], [role=listbox], .fade-y')) return
+      const page = el.clientHeight * 0.8
+      const top = { PageDown: el.scrollTop + page, PageUp: el.scrollTop - page, ArrowDown: el.scrollTop + 60, ArrowUp: el.scrollTop - 60, Home: 0, End: el.scrollHeight }[e.key]
+      if (top === undefined) return
+      e.preventDefault()
+      el.scrollTo({ top, behavior: e.repeat ? 'instant' : 'smooth' })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const attempt = async (label: string, work: () => Promise<void>) => {
     try {
@@ -249,7 +294,7 @@ export function App() {
     setDebugging(undefined)
     setAnalysing(undefined)
     setFollowing(undefined)
-    addRun({ kind: 'ai', id, title, model: preview.model, startedAt: Date.now(), status: 'running' })
+    addRun({ kind: 'ai', id, thread: studio === 'api' ? apiStudio.thread : undefined, title, model: preview.model, startedAt: Date.now(), status: 'running' })
     try {
       const answer = await api.askAi(id)
       patchRun(id, { status: 'done', answer }, 'running')
@@ -405,7 +450,6 @@ export function App() {
         setAtlas((a) => !a)
       } else if (key === 'escape') {
         setHistory(undefined)
-        apiStudio.closeHistory()
       }
     }
     // Capture phase, so the editor does not swallow these.
@@ -507,13 +551,13 @@ export function App() {
       />
       <ConfirmHost />
       {/* While the microphone is on it stays in sight, whatever screen is up. */}
-      {voice.state !== 'off' && (runs.length > 0 || reactor) && <div className="voice-dock"><VoiceCore small state={voice.state} heard={voice.heard} onToggle={voice.stop} /></div>}
+      {voice.state !== 'off' && (visible.length > 0 || reactor) && <div className="voice-dock"><VoiceCore small state={voice.state} heard={voice.heard} onToggle={voice.stop} /></div>}
       <Boot />
       <Backdrop studio={studio} busy={runs.some((r) => r.status === 'running' || r.status === 'connecting')} />
 
       <div className="flex min-h-0 flex-1 gap-3">
         {studio === 'api' && atlas && (
-          <ApiAtlas requests={apiStudio.requests} activeId={apiStudio.draft.savedId} onOpen={(s) => apiStudio.reuse(s.request, s)} onDelete={apiStudio.remove} onImport={() => void apiStudio.importCollection()} onExport={(c) => void apiStudio.exportCollection(c)} />
+          <ApiAtlas unsaved={apiStudio.unsaved} onResume={apiStudio.resume} onDiscard={apiStudio.discard} onNew={apiStudio.clear} requests={apiStudio.requests} activeId={apiStudio.draft.savedId} onOpen={apiStudio.open} onDelete={apiStudio.remove} onImport={() => void apiStudio.importCollection()} onExport={(c) => void apiStudio.exportCollection(c)} />
         )}
         {studio === 'ssh' && atlas && (
           <RemoteAtlas sessionId={activeShell?.id} title={activeShell?.serverName} transfers={sshStudio.transfers} onClear={sshStudio.clearTransfers} />
@@ -529,8 +573,8 @@ export function App() {
 
 
         <main className="flex min-w-0 flex-1 flex-col gap-3">
-          <div ref={stream} className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto" aria-label="Run stream">
-            {runs.length === 0 && (
+          <div ref={stream} className="fade-y flex min-h-0 flex-1 flex-col gap-3 overflow-auto" aria-label="Run stream">
+            {visible.length === 0 && (
               <div data-empty className="pointer-events-none fixed left-1/2 top-1/2 w-full max-w-xl -translate-x-1/2 -translate-y-1/2 text-center">
                 {!reactor && <VoiceCore state={voice.state} heard={voice.heard} onToggle={voice.toggle} />}
                 <p className="m-0 font-display text-xl uppercase tracking-[0.1em]">{studio === 'api' ? 'Send something.' : studio === 'ssh' ? 'Open a shell.' : status ? 'The stream is clear.' : 'Pick a server to begin.'}</p>
@@ -547,7 +591,7 @@ export function App() {
                 </p>
               </div>
             )}
-            {runs.map((r, i) => (
+            {visible.map((r, i) => (
               <div key={r.id} data-kind={r.kind} className={`shrink-0 ${i === 0 ? 'mt-auto' : ''}`}>
                 {r.kind === 'ai' ? (
                   <AiCard run={r} onFollowUp={() => setFollowing(r)} onUse={(sql) => { setStudio('data'); load(sql) }} onCancel={() => cancelAi(r.id)} onDismiss={() => dropRun(r.id)} />
@@ -570,20 +614,7 @@ export function App() {
 
           {studio === 'api' && (
             <section aria-label="Composer" className="glass relative shrink-0 shadow-[0_8px_40px_-12px_var(--glow)]">
-              {apiStudio.history && (
-                <div className="rise absolute inset-x-0 bottom-full mb-2 max-h-72 overflow-auto rounded-2xl border border-line bg-solid p-2 shadow-2xl" role="dialog" aria-label="History">
-                  {!apiStudio.history.length && <p className="px-2 text-muted">Nothing has been sent yet.</p>}
-                  {apiStudio.history.map((h, i) => (
-                    <button key={i} className="row font-mono text-xs" title="Load into the composer" onClick={() => apiStudio.reuse(h.request)}>
-                      <span className={!h.status || h.status >= 400 ? 'text-danger' : 'text-ok'}>{h.status ?? '✕'}</span>
-                      <span className="whitespace-nowrap text-muted">{new Date(h.at).toLocaleString()}</span>
-                      <span className="font-semibold">{h.request.method}</span>
-                      <span className="truncate">{h.request.url}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-              <HttpComposer draft={apiStudio.draft} socket={apiStudio.socket} busy={apiStudio.busy} environment={apiStudio.environment?.name} onChange={apiStudio.change} onImport={apiStudio.importCurl} onSend={() => void apiStudio.send()} onSave={() => void apiStudio.save()} onHistory={apiStudio.toggleHistory} onCopy={() => void apiStudio.copyDraft()} />
+              <HttpComposer draft={apiStudio.draft} socket={apiStudio.socket} busy={apiStudio.busy} environments={apiStudio.environments} onEnvironment={apiStudio.selectEnvironment} onChange={apiStudio.change} onImport={apiStudio.importCurl} onSend={() => void apiStudio.send()} onSave={() => void apiStudio.save()} onCopy={() => void apiStudio.copyDraft()} />
             </section>
           )}
           {studio === 'data' && (
@@ -720,7 +751,7 @@ export function App() {
           onSaved={(saved) => {
             setEnvDialog(undefined)
             apiStudio.reload()
-            apiStudio.selectEnvironment(saved?.id)
+            if (saved) apiStudio.selectEnvironment(saved.id)
           }}
         />
       )}

@@ -200,9 +200,19 @@ try {
   await until('checks are saved with it', `document.querySelector('[aria-label=Checks]')?.value.includes('json $.authorised == true')`)
   await click('[aria-label=Composer] button', 'cURL')
   await until('request is copied as curl', `document.body.innerText.includes('Copied as curl')`)
-  await click('[aria-label=Composer] button', 'History')
-  await until('history recorded', `document.querySelector('[aria-label=History]')?.textContent.includes('{{base}}/slow')`)
-  await click('[aria-label=Composer] button', 'History')
+  // The saved request owns its calls: a new request starts empty, and opening this one brings them back.
+  const stream = `document.querySelectorAll('[aria-label="Run stream"] article').length`
+  const calls = () => { try { return readdirSync(join(userData, 'calls')).flatMap((f) => JSON.parse(readFileSync(join(userData, 'calls', f), 'utf8'))).length } catch { return 0 } }
+  for (let i = 0; i < 50 && calls() < 2; i++) await sleep(100)
+  if (calls() !== 2) throw new Error(`Expected both calls to be kept with the request, found ${calls()}`)
+  console.log('ok  both calls are kept with the saved request')
+  await click('[aria-label="Saved requests"] button', 'New request')
+  await until('a new request starts with no calls', `${stream} === 0 && document.querySelector('[aria-label=URL]').value === ''`)
+  const chosen = `document.querySelector('[aria-label=Environment]').selectedOptions[0].textContent`
+  await until('a new request has no environment until one is chosen', `${chosen} === 'No environment'`)
+  await click('[data-saved]')
+  await until('the saved request shows its calls again', `${stream} === 2`)
+  await until('and brings back its environment', `${chosen} === 'E2E'`)
 
   await set('[aria-label=URL]', `ws://${feed.address}/feed`)
   await until('composer offers to connect', `[...document.querySelectorAll('[aria-label=Composer] button')].some((b) => b.textContent === 'Connect')`)
@@ -299,20 +309,20 @@ try {
   }
 
   {
-    const cards = `document.querySelectorAll('[aria-label="Run stream"] article')`
-    const send = async (what, check) => {
-      const before = await evaluate(`${cards}.length`)
-      await click('[aria-label=Composer] button', 'Send')
-      await until(what, `(() => { const all = ${cards}; const last = [...all].at(-1); return all.length > ${before} && (${check}) })()`)
-    }
-    await set('[aria-label=URL]', '{{base}}/captured-path')
-    await click('[aria-label=Composer] button', 'checks')
-    await set('[aria-label=Captures]', 'seen = json $.path')
-    await send('a response value is saved as a variable', `last.querySelector('[data-captures]')?.textContent.includes('1/1 saved')`)
-    await set('[aria-label=Captures]', '')
-    await set('[aria-label=URL]', '{{base}}{{seen}}')
-    await send('the next request uses the saved value', `last.querySelector('[data-body]')?.textContent.includes('"path": "/captured-path"')`)
-    await screenshot('api-capture')
+    await evaluate(`void (document.querySelector('[aria-label="Saved requests"]') || document.querySelector('[title="Side panel"]').click())`)
+    const cards = `document.querySelectorAll('[aria-label="Run stream"] article').length`
+    await until('the Atlas offers a new request', `!!document.querySelector('[aria-label="Saved requests"]')`)
+    await evaluate(`document.querySelector('[data-saved]').click()`)
+    await evaluate(`new Promise((r) => setTimeout(r, 300))`)
+    await click('[aria-label="Saved requests"] button', 'New request')
+    await set('[aria-label=URL]', '{{base}}/unsaved')
+    await click('[aria-label=Composer] button', 'Send')
+    await until('a new request has only its own call', `${cards} === 1`)
+    await click('[aria-label="Saved requests"] button', 'New request')
+    await until('leaving it unsaved sets it aside', `${cards} === 0 && !!document.querySelector('[data-unsaved]')`)
+    await click('[data-unsaved]')
+    await until('it can be taken up again with its call', `${cards} === 1 && document.querySelector('[aria-label=URL]').value === '{{base}}/unsaved'`)
+    await screenshot('new-request')
   }
 
   {
@@ -324,6 +334,12 @@ try {
     // Real hit testing: each slice must be what lies under its own label.
     await until('its slices can be clicked', `[...document.querySelectorAll('.slice')].every((n) => { const b = n.querySelector('.slice-label').getBoundingClientRect(); return n.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)) })`)
     await screenshot('slices')
+    // A segment's box is the whole reactor, so its hint has to follow the pointer.
+    const at = await evaluate(`(() => { const b = document.querySelector('.slice .slice-icon').getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 } })()`)
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y })
+    await until('a slice shows its hint beside the pointer', `(() => { const b = document.querySelector('.tooltip')?.getBoundingClientRect(); return !!b && Math.abs(b.x + b.width / 2 - ${at.x}) < 3 && b.y > ${at.y} && b.y < ${at.y} + 40 })()`)
+    await screenshot('tooltip')
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 })
     // The smallest window allowed, in the light theme: every word must stay inside its own slice.
     await send('Emulation.setDeviceMetricsOverride', { width: 900, height: 560, deviceScaleFactor: 1, mobile: false })
     await click('[title="Toggle theme"]')

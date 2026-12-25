@@ -25,6 +25,8 @@ export interface HttpDraft {
   checks: string
   /** One per line: values to save from the response. */
   captures: string
+  /** Chosen for this request; a new one has none. */
+  environmentId?: string
   /** Set when the draft came from a saved request. */
   savedId?: string
   name: string
@@ -57,7 +59,7 @@ export function toSpec(draft: HttpDraft): RequestSpec {
   return { method, url, headers, body, bodyType, auth, followRedirects, verifyTls, assertions: parse(draft.checks).assertions, captures: parseCaptures(draft.captures).captures }
 }
 
-export function fromSpec(spec: RequestSpec, saved?: { id: string; name: string; collection: string }): HttpDraft {
+export function fromSpec(spec: RequestSpec, saved?: { id: string; name: string; collection: string; environmentId?: string }): HttpDraft {
   const { auth } = spec
   let oauth = emptyOAuth
   if (auth.type === 'oauth2') {
@@ -80,6 +82,6 @@ export function fromSpec(spec: RequestSpec, saved?: { id: string; name: string; 
     keyName: auth.type === 'apikey' ? auth.name : '',
     keyValue: auth.type === 'apikey' ? auth.value : '',
     keyIn: auth.type === 'apikey' ? auth.in : 'header',
-    savedId: saved?.id, name: saved?.name ?? '', collection: saved?.collection ?? '',
+    savedId: saved?.id, environmentId: saved?.environmentId, name: saved?.name ?? '', collection: saved?.collection ?? '',
   }
 }

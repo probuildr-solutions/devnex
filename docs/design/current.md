@@ -47,7 +47,8 @@ Nothing around the page is the system's, except the file open and save dialogs.
 | **Confirm box for risky actions** | `main/window.ts`: a window drawn by the main process, running no script, so the page cannot answer it. |
 | **Delete confirmations** | `confirm.tsx`. Never use `window.confirm`. |
 | **Tooltips** | `tooltips.ts` draws any `title` attribute. |
-| **Lists, tick boxes, radios, number fields, scrollbars** | `styles.css`; write the plain HTML element. |
+| **Lists, tick boxes, radios, number fields** | `styles.css`; write the plain HTML element. |
+| **Scrolling** | No scrollbars. A scrolling area takes the `fade-y` class, which fades the content at an edge that has more beyond it. Page Up, Page Down, the arrows, Home and End scroll the run stream. |
 | **App icon** | `assets/icon.ico` and `icon.png`, drawn by `scripts/make-icon.cjs`. |
 
 In development builds F12 opens the developer tools.

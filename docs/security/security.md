@@ -29,7 +29,8 @@
 | Active network attacker | `preferred` and `required` TLS do not check certificates. Use `verify`. |
 | Local malware as the same user | Can read the OS credential store. |
 | Query history | SQL text is stored unencrypted, apart from statements mentioning passwords. |
-| Secrets typed into an API request | Auth fields and credential-like headers are blanked before saving, but a secret written literally in a URL or body is stored in history and saved requests. Use a secret variable. |
+| Secrets typed into an API request | Auth fields and credential-like headers are blanked before saving, but a secret written literally in a URL or body is stored in saved requests and their calls. Use a secret variable. |
+| Kept responses | A saved request's calls are stored unencrypted in `calls/`, one file per request. Stored secret values, cookies and credential-like headers are masked; anything else a response contains, such as a token a server issued, is kept. |
 | API responses | Held in memory only; anything the server returns is shown on screen. |
 | First SSH connection | The fingerprint is only as good as the check the user makes. |
 | SSH protocol code | Written in-house and not externally audited, though its cryptography is from `node:crypto`. |

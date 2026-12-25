@@ -34,7 +34,7 @@ export function RunCard({ run, onReuse, onDismiss, onCancel, onExport, onFix }: 
 
   return (
     <article className="glass rise relative overflow-hidden">
-      <div className={`absolute inset-y-0 left-0 w-1 ${tone}`} />
+      <div className={`absolute inset-y-0 left-0 w-px ${tone}`} />
       <header className="flex items-center gap-2 py-1.5 pl-4 pr-2 text-xs text-muted">
         <span className="font-semibold text-text">{run.connectionName}</span>
         {run.database && <span>/ {run.database}</span>}

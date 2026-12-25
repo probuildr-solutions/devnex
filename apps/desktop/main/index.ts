@@ -1,3 +1,4 @@
+import { rmSync } from 'node:fs'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, safeStorage, session, shell } from 'electron'
 import { z } from 'zod'
 import { join } from 'node:path'
@@ -7,7 +8,7 @@ import { VOICE_EVENTS } from '../../../packages/contracts/voice.ts'
 import { createVoice } from './voice.ts'
 import { JsonStore } from '../../../packages/core/profile-store.ts'
 import { CipherVault, WindowsVault, type Vault } from '../../../packages/core/vault.ts'
-import type { Environment, HttpHistoryEntry, SavedRequest } from '../../../packages/contracts/http.ts'
+import type { Environment, SavedRequest, StoredCall } from '../../../packages/contracts/http.ts'
 import type { DevNexApi } from '../../../packages/contracts/ipc.ts'
 import { createApiServices, secretValues } from './api-services.ts'
 import { HostClient } from './host-client.ts'
@@ -32,6 +33,21 @@ const smoke = !app.isPackaged && process.argv.includes('--smoke')
 // UI tests cannot operate native file dialogs; development builds can point them at a folder.
 const testFiles = app.isPackaged ? undefined : process.env.DEVNEX_TEST_FILES
 if (app.isPackaged) { delete process.env.DEVNEX_VOICE_WAVE; delete process.env.DEVNEX_VOICE_STEPWISE }
+
+/** Each saved request's calls in their own file, so that one large history is not rewritten with every call. */
+function callStore(folder: string) {
+  const stores = new Map<string, JsonStore<StoredCall[]>>()
+  const path = (id: string) => join(folder, `${id}.json`)
+  const store = (id: string) => stores.get(id) ?? stores.set(id, new JsonStore<StoredCall[]>(path(id), [])).get(id)!
+  return {
+    get: (id: string) => store(id).get(),
+    set: (id: string, calls: StoredCall[]) => store(id).set(calls),
+    remove: (id: string) => {
+      stores.delete(id)
+      rmSync(path(id), { force: true })
+    },
+  }
+}
 
 app.setName('DevNex')
 app.setAppUserModelId('com.devnex.ide')
@@ -151,7 +167,7 @@ function start(): void {
     ...createApiServices({
       requests: new JsonStore<SavedRequest[]>(join(userData, 'requests.json'), []),
       environments,
-      httpHistory: new JsonStore<HttpHistoryEntry[]>(join(userData, 'http-history.json'), []),
+      calls: callStore(join(userData, 'calls')),
       vault,
       http,
       oauth,

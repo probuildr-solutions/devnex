@@ -32,7 +32,7 @@ export function EnvironmentDialog({ environment, onClose, onSaved }: {
       <form onSubmit={save} role="dialog" aria-label="Environment" className="rise w-[560px] space-y-2 rounded-2xl border border-line bg-solid p-5 shadow-2xl">
         <h2 className="text-base font-semibold">{environment ? 'Edit' : 'New'} environment</h2>
         <input autoFocus required className="field" aria-label="Environment name" placeholder="Name, for example Staging" value={name} onChange={(e) => setName(e.target.value)} />
-        <div className="max-h-72 space-y-1 overflow-auto">
+        <div className="fade-y max-h-72 space-y-1 overflow-auto">
           {variables.map((v, i) => (
             <div key={i} className="flex items-center gap-2">
               <input className="field w-40 font-mono" aria-label="Variable name" placeholder="name" value={v.name} onChange={(e) => change(i, { name: e.target.value })} />

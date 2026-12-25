@@ -90,6 +90,8 @@ export const SavedRequestInput = z.strictObject({
   collection: z.string().trim().max(128).default(''),
   name: z.string().trim().min(1).max(128),
   request: RequestSpec,
+  /** The environment this request is sent with, chosen by the user. */
+  environmentId: Id.optional(),
 })
 export type SavedRequestInput = z.input<typeof SavedRequestInput>
 export type SavedRequest = z.output<typeof SavedRequestInput> & { id: string }
@@ -130,9 +132,45 @@ export interface HttpResponseData {
   secure: boolean
 }
 
-export interface HttpHistoryEntry {
-  at: string
-  request: RequestSpec
-  status?: number
-  durationMs: number
-}
+/** A finished call, kept with the saved request it was made in. */
+export const StoredCall = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('http'),
+    id: Id,
+    request: RequestSpec,
+    environmentName: z.string().max(64).optional(),
+    startedAt: z.number(),
+    status: z.enum(['done', 'error']),
+    error: z.string().max(4_096).optional(),
+    response: z.object({
+      captured: z.array(z.object({ name: z.string(), ok: z.boolean(), detail: z.string().optional() })).optional(),
+      status: z.number(),
+      statusText: z.string(),
+      httpVersion: z.string(),
+      headers: z.array(z.tuple([z.string(), z.string()])).max(500),
+      body: z.string().nullable(),
+      bodyBytes: z.number(),
+      truncated: z.boolean(),
+      durationMs: z.number(),
+      firstByteMs: z.number(),
+      finalUrl: z.string(),
+      redirects: z.number(),
+      secure: z.boolean(),
+    }).optional(),
+  }),
+  z.object({
+    kind: z.literal('ws'),
+    id: Id,
+    request: RequestSpec,
+    environmentName: z.string().max(64).optional(),
+    startedAt: z.number(),
+    status: z.enum(['closed', 'error']),
+    messages: z.array(z.object({ direction: z.enum(['in', 'out']), kind: z.enum(['text', 'binary']), text: z.string(), bytes: z.number(), at: z.number() })).max(500),
+    lost: z.number(),
+    protocol: z.string().optional(),
+    closeCode: z.number().optional(),
+    closeReason: z.string().optional(),
+    error: z.string().max(4_096).optional(),
+  }),
+])
+export type StoredCall = z.output<typeof StoredCall>

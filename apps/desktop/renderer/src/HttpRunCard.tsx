@@ -7,6 +7,8 @@ import type { HttpResponseData, RequestSpec } from '../../../../packages/contrac
 export interface HttpRun {
   kind: 'http'
   id: string
+  /** The request it was made in. */
+  thread?: string
   request: RequestSpec
   environmentName?: string
   startedAt: number
@@ -52,7 +54,7 @@ export function HttpRunCard({ run, onReuse, onDismiss, onCancel, onDebug, onCopy
 
   return (
     <article className="glass rise relative overflow-hidden">
-      <div className={`absolute inset-y-0 left-0 w-1 ${failed ? 'bg-danger' : 'bg-accent'}`} />
+      <div className={`absolute inset-y-0 left-0 w-px ${failed ? 'bg-danger' : 'bg-accent'}`} />
       <header className="flex items-center gap-2 py-1.5 pl-4 pr-2 text-xs text-muted">
         {response && <span data-status className={`rounded-full px-2 font-semibold ${tone}`}>{response.status} {response.statusText}</span>}
         {run.environmentName && <span className="font-semibold text-text">{run.environmentName}</span>}
@@ -100,7 +102,7 @@ export function HttpRunCard({ run, onReuse, onDismiss, onCancel, onDebug, onCopy
             {checks.length + captured.length > 0 && <button className={`ghost ${view === 'checks' ? 'bg-raised text-text' : ''}`} onClick={() => setView('checks')}>Checks {passed + saved}/{checks.length + captured.length}</button>}
             {view === 'body' && pretty && <button className="ghost" onClick={() => setRaw(!raw)}>{raw ? 'Pretty' : 'Raw'}</button>}
           </div>
-          <div className="max-h-80 select-text overflow-auto py-2 pl-4 pr-3 font-mono text-xs">
+          <div className="fade-y max-h-80 select-text overflow-auto py-2 pl-4 pr-3 font-mono text-xs">
             {view === 'checks' ? (
               [...checks, ...captured.map((c) => ({ ok: c.ok, label: `${c.ok ? 'saved' : 'did not save'} {{${c.name}}}`, detail: c.detail }))].map((c, i) => (
                 <div key={i} data-check={c.ok ? 'pass' : 'fail'} className="break-all">

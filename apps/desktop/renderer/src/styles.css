@@ -319,11 +319,20 @@ aside h2 { color: var(--accent); font-size: 11px; letter-spacing: 0.24em; text-t
 .boot-arc { animation: boot-arc 1.4s ease-in-out both; filter: drop-shadow(0 0 5px var(--accent)); }
 .boot-label { margin: 0; font-size: 10px; letter-spacing: 0.5em; text-transform: uppercase; animation: blink 0.9s ease-in-out infinite; }
 
-/* Scrollbars: a lit rail. (The standard scrollbar-* properties would switch these off.) */
-::-webkit-scrollbar { width: 9px; height: 9px; }
-::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
-::-webkit-scrollbar-thumb { border: 3px solid transparent; background: color-mix(in oklab, var(--accent) 35%, transparent) padding-box; }
-::-webkit-scrollbar-thumb:hover { border-width: 2px; background-color: var(--accent); }
+/* Everything scrolls by wheel, touch and keyboard, without a visible bar. */
+* { scrollbar-width: none; }
+
+/* In place of a bar, the content fades out at an edge that has more beyond it, and only there. */
+@property --fade-top { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --fade-bottom { syntax: '<length>'; inherits: false; initial-value: 0px; }
+.fade-y {
+  mask-image: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
+  animation: fade-top linear both, fade-bottom linear both;
+  animation-timeline: scroll(self), scroll(self);
+  animation-range: 0px 28px, calc(100% - 28px) 100%;
+}
+@keyframes fade-top { from { --fade-top: 0px; } to { --fade-top: 28px; } }
+@keyframes fade-bottom { from { --fade-bottom: 28px; } to { --fade-bottom: 0px; } }
 
 /* The core button and what fans out of it. The window has no bar, so parts of the page drag it. */
 .drag { -webkit-app-region: drag; }

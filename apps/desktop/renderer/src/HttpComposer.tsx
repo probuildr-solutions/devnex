@@ -33,18 +33,18 @@ function OAuthFields({ value, onChange }: { value: OAuthDraft; onChange(change: 
   )
 }
 
-export function HttpComposer({ draft, socket, busy, environment, onChange, onImport, onSend, onSave, onHistory, onCopy }: {
+export function HttpComposer({ draft, socket, busy, environments, onEnvironment, onChange, onImport, onSend, onSave, onCopy }: {
   draft: HttpDraft
   /** A ws:// or wss:// URL: connect rather than send. */
   socket: boolean
   busy: boolean
-  environment?: string
+  environments: { id: string; name: string }[]
+  onEnvironment(id?: string): void
   onChange(change: Partial<HttpDraft>): void
   /** Called with a pasted curl command instead of changing the URL. */
   onImport(command: string): void
   onSend(): void
   onSave(): void
-  onHistory(): void
   onCopy(): void
 }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>()
@@ -132,7 +132,7 @@ export function HttpComposer({ draft, socket, busy, environment, onChange, onImp
                 </>
               )}
               {draft.auth === 'oauth2' && <OAuthFields value={draft.oauth} onChange={(change) => onChange({ oauth: { ...draft.oauth, ...change } })} />}
-              <p className="m-0 w-full text-xs text-muted">Saved requests and history keep <code>{'{{variables}}'}</code> but blank typed-in secrets.</p>
+              <p className="m-0 w-full text-xs text-muted">Saved requests and their calls keep <code>{'{{variables}}'}</code> but blank typed-in secrets.</p>
             </div>
           )}
           {tab === 'checks' && !socket && (
@@ -169,9 +169,12 @@ export function HttpComposer({ draft, socket, busy, environment, onChange, onImp
             {t} {badge[t] && <span className="text-accent">{badge[t]}</span>}
           </button>
         ))}
-        <span className="flex-1 truncate text-right text-xs text-muted">{environment ? `Environment: ${environment}` : 'No environment'}</span>
+        <span className="flex-1" />
+        <select aria-label="Environment" title="The environment this request is sent with" className="field w-48 py-0.5 text-xs" value={draft.environmentId ?? ''} onChange={(e) => onEnvironment(e.target.value || undefined)}>
+          <option value="">No environment</option>
+          {environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+        </select>
         <button className="ghost" disabled={!draft.url.trim() || socket} title="Copy the request as a curl command" onClick={onCopy}>cURL</button>
-        <button className="ghost" onClick={onHistory}>History</button>
         <button className="ghost" disabled={!draft.url.trim()} onClick={() => setNaming(true)}>Save</button>
       </div>
     </div>

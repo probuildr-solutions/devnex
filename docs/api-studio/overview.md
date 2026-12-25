@@ -8,7 +8,12 @@ Switch with **Data | API** in the reactor. Requests and responses are cards in t
   A variable marked secret is kept in the OS credential store and is never sent back to the UI.
   Renaming a secret variable requires typing its value again.
 - **Saved requests:** listed in the Atlas, grouped by an optional collection name.
-- **History:** the last 200 requests as written, with variables unfilled.
+- **Environment:** chosen per request, in the composer or the reactor. A new request has none. A saved request
+  keeps its choice, and brings it back when opened.
+- **Calls belong to their request:** each saved request keeps its last 30 calls with their responses, and shows
+  them again when you open it. **+ New request** starts an empty one; saving it keeps the calls already made. A
+  request you leave without saving stays under **Not saved** until the app closes. Closing a card removes that
+  call. There is no separate history.
 
 ## OAuth 2.0
 
@@ -107,7 +112,7 @@ writes it out as 2.1. Folders become collections named `Collection / Folder`.
 
 A `ws://` or `wss://` URL turns **Send** into **Connect**. The session is a card with the traffic in
 order and a box to send text; it stays connected while you work elsewhere. Headers, auth, environments,
-saved requests and history work as for HTTP. `{{variables}}` are filled in when connecting, not in the
+saved requests and their calls work as for HTTP. `{{variables}}` are filled in when connecting, not in the
 messages you type.
 
 A card shows the last 500 messages and the first 16 KiB of each. When a server sends faster than the

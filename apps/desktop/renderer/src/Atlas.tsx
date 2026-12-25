@@ -112,7 +112,7 @@ export function Atlas({ connectionId, database, onDatabase, onPreview, onExport,
       {database ? (
         <>
           <input className="field" placeholder={`Find in ${database}`} value={filter} onChange={(e) => setFilter(e.target.value)} />
-          <div className="min-h-0 flex-1 space-y-1 overflow-auto">
+          <div className="fade-y min-h-0 flex-1 space-y-1 overflow-auto">
             {shown?.map((t) => (
               <TableCard key={`${database}.${t.name}.${version}`} connectionId={connectionId} database={database} table={t} onPreview={onPreview} onExport={onExport} onImport={onImport} />
             ))}

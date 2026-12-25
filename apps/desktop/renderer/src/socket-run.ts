@@ -6,6 +6,7 @@ export const KEPT_MESSAGES = 500
 export interface SocketRun {
   kind: 'ws'
   id: string
+  thread?: string
   request: RequestSpec
   environmentName?: string
   startedAt: number

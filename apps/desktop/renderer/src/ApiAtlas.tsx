@@ -2,7 +2,11 @@
 import { useState } from 'react'
 import type { SavedRequest } from '../../../../packages/contracts/http.ts'
 
-export function ApiAtlas({ requests, activeId, onOpen, onDelete, onImport, onExport }: {
+export function ApiAtlas({ requests, activeId, onOpen, onDelete, onImport, onExport, onNew, unsaved, onResume, onDiscard }: {
+  onNew(): void
+  unsaved: { id: string; draft: { method: string; url: string } }[]
+  onResume(id: string): void
+  onDiscard(id: string): void
   onImport(): void
   onExport(collection: string): void
   requests: SavedRequest[]
@@ -22,8 +26,23 @@ export function ApiAtlas({ requests, activeId, onOpen, onDelete, onImport, onExp
         <h2 className="m-0 flex-1 text-sm font-semibold">Atlas</h2>
         <button className="ghost" title="Import a Postman collection or an OpenAPI file" onClick={onImport}>Import…</button>
       </div>
+      <button className="btn" title="Start a blank request with its own calls" onClick={onNew}>+ New request</button>
       <input className="field" placeholder="Find a request" value={filter} onChange={(e) => setFilter(e.target.value)} />
-      <div className="min-h-0 flex-1 space-y-2 overflow-auto">
+      <div className="fade-y min-h-0 flex-1 space-y-2 overflow-auto">
+        {unsaved.length > 0 && (
+          <section className="space-y-1" aria-label="Not saved">
+            <h3 className="m-0 text-[11px] uppercase tracking-wide text-warn">Not saved</h3>
+            {unsaved.map((u) => (
+              <div key={u.id} className="flex items-center rounded-xl border border-dashed border-line">
+                <button data-unsaved className="row min-w-0 flex-1 py-1.5 hover:bg-transparent" title={u.draft.url} onClick={() => onResume(u.id)}>
+                  <span className="w-11 shrink-0 text-[10px] font-semibold text-accent">{u.draft.method}</span>
+                  <span className="truncate">{u.draft.url}</span>
+                </button>
+                <button className="ghost mr-1" title="Discard this request" onClick={() => onDiscard(u.id)}>✕</button>
+              </div>
+            ))}
+          </section>
+        )}
         {!requests.length && <p className="text-muted">Save a request from the composer and it lands here.</p>}
         {collections.map((collection) => (
           <section key={collection} className="space-y-1">
