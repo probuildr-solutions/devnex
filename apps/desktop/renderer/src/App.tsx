@@ -647,7 +647,7 @@ export function App() {
                 ) : r.kind === 'ws' ? (
                   <SocketCard run={r} onSend={(data) => apiStudio.sendMessage(r.id, data)} onClose={() => apiStudio.disconnect(r.id)} onReuse={(request) => { setStudio('api'); apiStudio.reuse(request) }} onDebug={() => void debugApi(r)} onDismiss={() => dropRun(r.id)} />
                 ) : r.kind === 'http' ? (
-                  <HttpRunCard run={r} onReuse={(request) => { setStudio('api'); apiStudio.reuse(request) }} onCancel={() => apiStudio.cancel(r.id)} onDebug={() => void debugApi(r)} onCopy={() => void apiStudio.copyCurl(r.request)} onDismiss={() => dropRun(r.id)} />
+                  <HttpRunCard run={r} previous={visible.slice(0, i).findLast((o): o is HttpRun => o.kind === 'http' && o.thread === r.thread && !!o.response)?.response} onReuse={(request) => { setStudio('api'); apiStudio.reuse(request) }} onCancel={() => apiStudio.cancel(r.id)} onDebug={() => void debugApi(r)} onCopy={() => void apiStudio.copyCurl(r.request)} onDismiss={() => dropRun(r.id)} />
                 ) : (
                   <RunCard run={r} onReuse={(sql) => { setStudio('data'); load(sql) }} onCancel={() => void cancel(r)} onDismiss={() => dropRun(r.id)} onFix={() => void askAi('fix', r)} onExport={connected[r.connectionId] ? () => void transfers.exportQuery(r, r.sql) : undefined} />
                 )}

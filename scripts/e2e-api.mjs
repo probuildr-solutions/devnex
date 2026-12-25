@@ -342,6 +342,16 @@ try {
     await until('running a collection asks first', `document.querySelector('[role=alertdialog]')?.textContent.includes('1 request(s) from "Demo"')`)
     await click('[data-confirm]')
     await until('a failed check fails the run', `${last}?.querySelector('[data-status]').textContent === 'Failed' && ${last}.textContent.includes('1 check(s) failed')`)
+    // Run Demo again: the card for its second run can be compared with the first.
+    await click('[title="Run Demo"]')
+    await click('[data-confirm]')
+    await until('the run is repeated', `${runs}.length === 2 && ${last}.querySelector('[data-status]').textContent === 'Failed'`)
+    await click('[data-saved]', 'List users')
+    const newest = `[...document.querySelectorAll('[aria-label="Run stream"] [data-kind=http]')].at(-1)`
+    await until('a later call can be compared with the one before', `[...(${newest}?.querySelectorAll('button') ?? [])].some((b) => b.textContent === 'Changes')`)
+    await evaluate(`[...${newest}.querySelectorAll('button')].find((b) => b.textContent === 'Changes').click()`)
+    await until('the comparison is shown', `!!${newest}.querySelector('[data-changes]')`)
+    await screenshot('changes')
     await click('[title="Run Flow"]')
     await click('[data-confirm]')
     await until('values pass along and the run stops at the first failure', `[...(${last}?.querySelectorAll('[data-step]') ?? [])].map((n) => n.dataset.step).join() === 'passed,passed,failed,skipped'`)

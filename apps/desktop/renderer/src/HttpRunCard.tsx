@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react'
 import { Loader } from './Hud.tsx'
 import { evaluate } from '../../../../packages/core/assertions.ts'
+import { changes } from '../../../../packages/core/diff.ts'
 import type { HttpResponseData, RequestSpec } from '../../../../packages/contracts/http.ts'
 
 export interface HttpRun {
@@ -20,18 +21,29 @@ export interface HttpRun {
 /** Very large bodies would freeze the page if rendered whole. */
 const SHOWN = 200_000
 
+/** A body as it is compared: JSON laid out, so that one changed value is one changed line. */
+function laidOut(body: string | null): string {
+  try {
+    return JSON.stringify(JSON.parse(body ?? ''), null, 2)
+  } catch {
+    return (body ?? '').slice(0, SHOWN)
+  }
+}
+
 const size = (bytes: number) =>
   bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
 
-export function HttpRunCard({ run, onReuse, onDismiss, onCancel, onDebug, onCopy }: {
+export function HttpRunCard({ run, previous, onReuse, onDismiss, onCancel, onDebug, onCopy }: {
   run: HttpRun
+  /** The answer to the call before this one in the same request. */
+  previous?: HttpResponseData
   onReuse(request: RequestSpec): void
   onDismiss(): void
   onCancel(): void
   onDebug(): void
   onCopy(): void
 }) {
-  const [view, setView] = useState<'body' | 'headers' | 'checks'>('body')
+  const [view, setView] = useState<'body' | 'headers' | 'checks' | 'changes'>('body')
   const [raw, setRaw] = useState(false)
   const [folded, setFolded] = useState(false)
   const { response } = run
@@ -45,6 +57,10 @@ export function HttpRunCard({ run, onReuse, onDismiss, onCancel, onDebug, onCopy
     }
   }, [response])
   const checks = useMemo(() => (response ? evaluate(run.request.assertions ?? [], response) : []), [response, run.request])
+  // Worked out only when asked for: a large body takes a moment.
+  const changed = useMemo(
+    () => (view === 'changes' && previous && response ? changes(laidOut(previous.body), laidOut(response.body)) : []),
+    [view, previous, response])
   const passed = checks.filter((c) => c.ok).length
   const captured = response?.captured ?? []
   const saved = captured.filter((c) => c.ok).length
@@ -100,6 +116,7 @@ export function HttpRunCard({ run, onReuse, onDismiss, onCancel, onDebug, onCopy
             <button className={`ghost ${view === 'body' ? 'bg-raised text-text' : ''}`} onClick={() => setView('body')}>Body</button>
             <button className={`ghost ${view === 'headers' ? 'bg-raised text-text' : ''}`} onClick={() => setView('headers')}>Headers {response.headers.length}</button>
             {checks.length + captured.length > 0 && <button className={`ghost ${view === 'checks' ? 'bg-raised text-text' : ''}`} onClick={() => setView('checks')}>Checks {passed + saved}/{checks.length + captured.length}</button>}
+            {previous && <button className={`ghost ${view === 'changes' ? 'bg-raised text-text' : ''}`} title="What differs from the call before" onClick={() => setView('changes')}>Changes</button>}
             {view === 'body' && pretty && <button className="ghost" onClick={() => setRaw(!raw)}>{raw ? 'Pretty' : 'Raw'}</button>}
           </div>
           <div className="fade-y max-h-80 select-text overflow-auto py-2 pl-4 pr-3 font-mono text-xs">
@@ -110,6 +127,14 @@ export function HttpRunCard({ run, onReuse, onDismiss, onCancel, onDebug, onCopy
                   {c.detail && <span className="text-muted"> — {c.detail}</span>}
                 </div>
               ))
+            ) : view === 'changes' && previous ? (
+              <div data-changes>
+                {previous.status !== response.status && <div className="text-warn">Status {previous.status} → {response.status}</div>}
+                {!changed.length && <p className="m-0 text-muted">The body is the same as the call before.</p>}
+                {changed.map((l, i) => l.sign === 'gap'
+                  ? <div key={i} className="text-muted">⋯ {l.text}</div>
+                  : <div key={i} data-diff={l.sign.trim() || undefined} className={`whitespace-pre-wrap break-all ${l.sign === '+' ? 'bg-ok/15 text-ok' : l.sign === '-' ? 'bg-danger/15 text-danger' : ''}`}>{l.sign} {l.text}</div>)}
+              </div>
             ) : view === 'headers' ? (
               response.headers.map(([name, value], i) => (
                 <div key={i} className="break-all"><span className="text-muted">{name}:</span> {value}</div>

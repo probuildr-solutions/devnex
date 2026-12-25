@@ -117,6 +117,12 @@ failed check or a capture that found nothing; the run stops there and the rest a
 requests are skipped. The card lists each result and opens a request when clicked; each request keeps the
 call made. Requests are sent as saved, so a secret typed directly into one was blanked: use a variable.
 
+## Comparing responses
+
+A response that has an earlier one in the same request offers **Changes**: the lines of the body added and
+removed since the call before, and the status if it differs. JSON is laid out first. Headers are not
+compared. A call read back from disk has its stored secrets masked, so those lines can show as changed.
+
 ## WebSocket
 
 A `ws://` or `wss://` URL turns **Send** into **Connect**. The session is a card with the traffic in
@@ -132,5 +138,5 @@ Engines: [HTTP](../../native/protocol-engines/http/README.md),
 
 ## Still to do
 
-JWT tools, global variables, nested folders, scripts, response comparison, YAML OpenAPI files, import of HAR files, more code generation targets, and
+JWT tools, global variables, nested folders, scripts, YAML OpenAPI files, import of HAR files, more code generation targets, and
 checks on WebSocket messages.
