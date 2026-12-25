@@ -24,7 +24,7 @@ The window is drawn as an operations terminal: every run is a numbered operation
 | **Scene** | A radar behind the window, with faint movement that names the studio: record streams for Data, requests and replies for API, scrolling terminal lines for Shell. It is decoration, not real traffic, and speeds up while something runs (`Nexus.tsx`). |
 | **Reactor** | A doughnut around the core, sliced into Data, API and Files & Shell with even cuts. A slice wraps itself in curved menus: actions, then saved connections, environments or servers, each with `•••` options. Its circles turn in alternating directions, and circuit traces on both sides carry pulses in and out. Its text is set in Bahnschrift, as in Kundriva; the double-lined letters are the logo’s alone (`Reactor.tsx`). The loading screen is its core alone, with a progress ring (`Boot` in `Nexus.tsx`). |
 | **Voice core** | A brain inside turning rings on empty screens, and docked in the corner elsewhere while the microphone is on (`VoiceCore.tsx`). |
-| **Panels and fields** | As in Kundriva: two cut corners and two lit brackets; panels add a hot tick, and a field’s base line sweeps in on focus (`.glass`, `.field`, `.btn`). |
+| **Panels and fields** | As in Kundriva: two cut corners and two lit brackets; panels add a hot tick, and a field’s base line sweeps in on focus (`.glass`, `.field`, `.btn`). Every button has the same two cuts, quiet ones and window buttons with a fainter edge (`.ghost`, `.win-button`). |
 | **Operation tags** | Cards are numbered: OP-01 SQL, OP-02 HTTP, and so on. |
 | **Loader** | A spinning reticle, a label and a segmented track (`Loader` in `Hud.tsx`). |
 | **Type** | Cascadia Mono or Consolas. No font is downloaded. |
