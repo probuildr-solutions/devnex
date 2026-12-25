@@ -371,6 +371,24 @@ try {
     await screenshot('collection-run')
     await click('[aria-label="Run stream"] [data-step]', '2 second')
     await until('a step opens its request with the call it made', `document.querySelector('[aria-label=URL]').value === '{{base}}{{seen}}-two' && !!document.querySelector('[aria-label="Run stream"] [data-kind=http]')`)
+    await until('a kept call shows its checks as they came out', `document.querySelector('[aria-label="Run stream"] [data-kind=http] [data-checks]')?.textContent.trim() === '1/1 checks'`)
+  }
+
+  {
+    // The Atlas can be widened and narrowed, and a double click puts it back.
+    await evaluate(`void (document.querySelector('[aria-label="Saved requests"]') || document.querySelector('[title="Side panel"]').click())`)
+    const wide = `Math.round(document.querySelector('[aria-label="Saved requests"]').getBoundingClientRect().width)`
+    await until('the Atlas starts at its usual width', `${wide} === 288`)
+    const edge = await evaluate(`(() => { const b = document.querySelector('[aria-label="Atlas width"]').getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 } })()`)
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: edge.x, y: edge.y, button: 'left', clickCount: 1 })
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: edge.x - 60, y: edge.y, button: 'left', buttons: 1 })
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: edge.x - 60, y: edge.y, button: 'left', clickCount: 1 })
+    await until('dragging its edge narrows it', `${wide} < 250 && ${wide} >= 200`)
+    await evaluate(`document.querySelector('[aria-label="Atlas width"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))`)
+    await until('the arrows widen it', `${wide} > 245`)
+    await screenshot('resized')
+    await evaluate(`document.querySelector('[aria-label="Atlas width"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`)
+    await until('a double click puts it back', `${wide} === 288`)
   }
 
   {

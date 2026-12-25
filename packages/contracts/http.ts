@@ -142,6 +142,8 @@ export const StoredCall = z.discriminatedUnion('kind', [
     startedAt: z.number(),
     status: z.enum(['done', 'error']),
     error: z.string().max(4_096).optional(),
+    /** How the checks came out on the response as it arrived, which is not what is kept of it. */
+    checks: z.array(z.object({ ok: z.boolean(), label: z.string(), detail: z.string().optional() })).max(100).optional(),
     response: z.object({
       captured: z.array(z.object({ name: z.string(), ok: z.boolean(), detail: z.string().optional() })).optional(),
       status: z.number(),

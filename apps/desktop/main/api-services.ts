@@ -1,7 +1,7 @@
 // API Studio services: variables, secrets, saved requests and history.
 import { randomUUID } from 'node:crypto'
 import { readFile, stat, writeFile } from 'node:fs/promises'
-import { extract } from '../../../packages/core/assertions.ts'
+import { evaluate, extract } from '../../../packages/core/assertions.ts'
 import { toCollection } from '../../../packages/core/collection.ts'
 import { fromFile } from '../../../packages/core/openapi.ts'
 import { z } from 'zod'
@@ -121,9 +121,11 @@ function storable(call: StoredCall, secrets: string[]): StoredCall {
   if (call.kind === 'ws') return { ...call, request, messages: call.messages.map((m) => ({ ...m, text: mask(m.text) })) }
   const { response } = call
   if (!response) return { ...call, request }
+  const checks = call.checks ?? evaluate(call.request.assertions ?? [], response)
   return {
     ...call,
     request,
+    checks: checks.map((c) => ({ ok: c.ok, label: mask(c.label), detail: c.detail === undefined ? undefined : mask(c.detail) })),
     response: {
       ...response,
       finalUrl: mask(response.finalUrl),

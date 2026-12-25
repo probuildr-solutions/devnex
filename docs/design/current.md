@@ -43,7 +43,7 @@ Nothing around the page is the system's, except the file open and save dialogs.
 | Piece | Where |
 | --- | --- |
 | **Window buttons** | DevNex’s own icons at the right end of the title bar. Drag the bar to move the window; macOS keeps its own top-of-screen menu. |
-| **Side panel** | Opened by its title bar button or `Ctrl+B`. In Data, pick the database there. |
+| **Side panel** | Opened by its title bar button or `Ctrl+B`. In Data, pick the database there. Drag its right edge to resize it, or use the arrows on the edge; double-click resets. |
 | **Confirm box for risky actions** | `main/window.ts`: a window drawn by the main process, running no script, so the page cannot answer it. |
 | **Delete confirmations** | `confirm.tsx`. Never use `window.confirm`. |
 | **Tooltips** | `tooltips.ts` draws any `title` attribute. |

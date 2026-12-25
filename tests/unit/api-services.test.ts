@@ -73,7 +73,7 @@ describe('API services', () => {
   it('keeps a saved request\'s calls, without credentials, until the request is deleted', async () => {
     const { services, files } = setup()
     const env = await services.saveEnvironment(environment)
-    const request = spec({ auth: { type: 'bearer', token: 'typed-literal' } })
+    const request = spec({ auth: { type: 'bearer', token: 'typed-literal' }, assertions: [{ type: 'body', target: '', op: 'contains', value: 'sent T0PSEC' }] })
     const call = {
       kind: 'http' as const, id: executionId, request, startedAt: 1, status: 'done' as const,
       response: {
@@ -88,6 +88,8 @@ describe('API services', () => {
     await services.keepCall({ requestId: id, call })
     await services.keepCall({ requestId: id, call })
     expect(await services.requestCalls(id)).toHaveLength(1)
+    // Judged on what arrived, although what is kept has the secret masked.
+    expect((await services.requestCalls(id))[0]).toMatchObject({ checks: [{ ok: true }] })
     expect(env.id).toBeTruthy()
     expect(files()).not.toMatch(/T0PSECRET|typed-literal|literal-cookie/)
     await services.dropCall({ requestId: id, callId: executionId })

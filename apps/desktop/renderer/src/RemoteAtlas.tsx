@@ -90,7 +90,7 @@ export function RemoteAtlas({ sessionId, title, transfers, onClear }: {
   )
 
   return (
-    <aside className="glass rise flex w-72 shrink-0 flex-col gap-2 overflow-hidden p-3" aria-label="Remote files">
+    <aside className="glass rise flex w-(--atlas,18rem) shrink-0 flex-col gap-2 overflow-hidden p-3" aria-label="Remote files">
       <h2 className="m-0 text-sm font-semibold">Atlas {title && <span className="font-normal text-muted">· {title}</span>}</h2>
       {!sessionId && <p className="text-muted">Connect to a server to browse its files.</p>}
       {sessionId && (

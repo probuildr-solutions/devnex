@@ -16,6 +16,8 @@ export interface HttpRun {
   startedAt: number
   status: 'running' | 'done' | 'error'
   response?: HttpResponseData
+  /** Set on a call read back from its request. */
+  checks?: { ok: boolean; label: string; detail?: string }[]
   error?: string
 }
 
@@ -57,7 +59,7 @@ export function HttpRunCard({ run, previous, onReuse, onDismiss, onCancel, onDeb
       return undefined
     }
   }, [response])
-  const checks = useMemo(() => (response ? evaluate(run.request.assertions ?? [], response) : []), [response, run.request])
+  const checks = useMemo(() => run.checks ?? (response ? evaluate(run.request.assertions ?? [], response) : []), [response, run.request, run.checks])
   const tokens = useMemo(
     () => (response ? findJwts([...response.headers.map(([, v]) => v), (response.body ?? '').slice(0, SHOWN)].join('\n')) : []),
     [response])

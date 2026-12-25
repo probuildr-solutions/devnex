@@ -88,7 +88,7 @@ export function Atlas({ connectionId, database, onDatabase, onPreview, onExport,
   const shown = tables?.filter((t) => t.name.toLowerCase().includes(filter.toLowerCase()))
 
   return (
-    <aside className="glass rise flex w-72 shrink-0 flex-col gap-2 overflow-hidden p-3" aria-label="Database explorer">
+    <aside className="glass rise flex w-(--atlas,18rem) shrink-0 flex-col gap-2 overflow-hidden p-3" aria-label="Database explorer">
       <div className="flex items-center">
         <h2 className="flex-1 text-sm font-semibold">Atlas</h2>
         {database && <button className="ghost text-accent" title={`Analyse the structure of ${database} with AI`} onClick={onAnalyse}>✦ Analyse</button>}

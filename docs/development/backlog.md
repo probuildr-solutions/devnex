@@ -47,7 +47,7 @@
 1. Password saving on macOS (it passed on Linux), and restoring CI, which is removed for now
 2. API Studio: what is left of [the list](../api-studio/overview.md)
 3. Prepared statements and editable results
-4. Application shell: settings, notifications, resizable Atlas
+4. Application shell: settings, notifications (the Atlas can already be resized)
 5. Signing, installers, icon and updates
 
 Everything in plan phases 8, 9 and 11 comes after the MVP.

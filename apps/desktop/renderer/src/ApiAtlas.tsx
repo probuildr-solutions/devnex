@@ -22,7 +22,7 @@ export function ApiAtlas({ requests, activeId, onOpen, onDelete, onImport, onExp
   const collections = [...new Set(shown.map((r) => r.collection))]
 
   return (
-    <aside className="glass rise flex w-72 shrink-0 flex-col gap-2 overflow-hidden p-3" aria-label="Saved requests">
+    <aside className="glass rise flex w-(--atlas,18rem) shrink-0 flex-col gap-2 overflow-hidden p-3" aria-label="Saved requests">
       <div className="flex items-center">
         <h2 className="m-0 flex-1 text-sm font-semibold">Atlas</h2>
         <button className="ghost" title="Import a Postman collection or an OpenAPI file" onClick={onImport}>Import…</button>

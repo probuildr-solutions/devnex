@@ -18,6 +18,7 @@ import { Reactor, type ReactorMenu } from './Reactor.tsx'
 import { ConfirmHost } from './confirm.tsx'
 import { AskAiDialog, type Asking, type AiTask } from './AskAiDialog.tsx'
 import { ApiAtlas } from './ApiAtlas.tsx'
+import { AtlasResizer } from './AtlasResizer.tsx'
 import { CollectionCard, runSteps, stepsFor, type CollectionRun } from './CollectionCard.tsx'
 import { Atlas } from './Atlas.tsx'
 import { FollowUpDialog } from './FollowUpDialog.tsx'
@@ -612,6 +613,7 @@ export function App() {
           />
         )}
 
+        {atlas && (studio === 'api' || studio === 'ssh' || (status && activeId)) && <AtlasResizer />}
 
         <main className="flex min-w-0 flex-1 flex-col gap-3">
           <div ref={stream} className="fade-y flex min-h-0 flex-1 flex-col gap-3 overflow-auto" aria-label="Run stream">
