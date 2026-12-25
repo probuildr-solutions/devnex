@@ -229,7 +229,8 @@ export function createApiServices({ requests, environments, calls, vault, http, 
     async importCollection() {
       const path = await files.pickImport()
       if (!path) return null
-      if ((await stat(path)).size > 5_000_000) throw new Error('That file is larger than 5 MB')
+      const large = /\.har$/i.test(path) ? 100 : 5
+      if ((await stat(path)).size > large * 1_000_000) throw new Error(`That file is larger than ${large} MB`)
       const read = fromFile(await readFile(path, 'utf8'))
       // An import never replaces what is already saved: a taken name gets a number.
       const taken = new Set(requests.get().map((r) => r.collection.split(' / ')[0]))

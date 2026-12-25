@@ -128,6 +128,14 @@ compared. A call read back from disk has its stored secrets masked, so those lin
 A response holding JSON Web Tokens offers **JWT**: the header and claims of up to five, with the issued and
 expiry times. It only decodes: the signature is not checked, so do not take the claims as proof of anything.
 
+## HAR recordings
+
+**Import…** also reads a HAR file, which a browser's developer tools save from the Network tab. Only calls
+are kept: images, scripts, styles, fonts and preflights are left out, and a repeated call is imported once.
+Requests are numbered in the order recorded, so **▶** replays them in that order. Cookies and multipart
+bodies are left out and credential headers are blanked. A recording can hold secrets in URLs and bodies,
+which are kept as they are: treat the file with care.
+
 ## WebSocket
 
 A `ws://` or `wss://` URL turns **Send** into **Connect**. The session is a card with the traffic in
@@ -143,5 +151,5 @@ Engines: [HTTP](../../native/protocol-engines/http/README.md),
 
 ## Still to do
 
-global variables, nested folders, scripts, YAML OpenAPI files, import of HAR files, more code generation targets, and
+global variables, nested folders, scripts, YAML OpenAPI files, more code generation targets, and
 checks on WebSocket messages.

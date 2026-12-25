@@ -1,5 +1,6 @@
 // OpenAPI 3 and Swagger 2 descriptions (JSON) into saved requests. Nothing is fetched: only
 // references inside the file are followed.
+import { fromHar } from './har.ts'
 import { RequestSpec, VARIABLE_NAME, type SavedRequestInput } from '../contracts/http.ts'
 import { fromCollection, type Imported } from './collection.ts'
 
@@ -193,5 +194,6 @@ export function fromFile(source: string): Imported {
     if (/^(openapi|swagger)\s*:/m.test(content)) throw new Error('OpenAPI in YAML cannot be read yet: convert the file to JSON')
     throw new Error('That file is not JSON')
   }
-  return root.openapi || root.swagger ? fromOpenApi(root) : fromCollection(content)
+  if (root.openapi || root.swagger) return fromOpenApi(root)
+  return root.log ? fromHar(root) : fromCollection(content)
 }

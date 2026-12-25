@@ -25,7 +25,7 @@ export function ApiAtlas({ requests, activeId, onOpen, onDelete, onImport, onExp
     <aside className="glass rise flex w-(--atlas,18rem) shrink-0 flex-col gap-2 overflow-hidden p-3" aria-label="Saved requests">
       <div className="flex items-center">
         <h2 className="m-0 flex-1 text-sm font-semibold">Atlas</h2>
-        <button className="ghost" title="Import a Postman collection or an OpenAPI file" onClick={onImport}>Import…</button>
+        <button className="ghost" title="Import a Postman collection, an OpenAPI file or a HAR recording" onClick={onImport}>Import…</button>
       </div>
       <button className="btn" title="Start a blank request with its own calls" onClick={onNew}>+ New request</button>
       <input className="field" placeholder="Find a request" value={filter} onChange={(e) => setFilter(e.target.value)} />

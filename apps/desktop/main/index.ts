@@ -174,7 +174,7 @@ function start(): void {
       files: {
         async pickImport() {
           if (testFiles) return join(testFiles, 'collection.json')
-          const { filePaths } = await dialog.showOpenDialog(window!, { title: 'Import a collection or API description', properties: ['openFile'], filters: [{ name: 'Postman collection or OpenAPI (JSON)', extensions: ['json'] }] })
+          const { filePaths } = await dialog.showOpenDialog(window!, { title: 'Import a collection, API description or HAR recording', properties: ['openFile'], filters: [{ name: 'Postman collection, OpenAPI (JSON) or HAR', extensions: ['json', 'har'] }] })
           return filePaths[0] ?? null
         },
         async pickExport(name) {

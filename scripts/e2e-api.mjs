@@ -288,6 +288,9 @@ try {
     writeFileSync(join(picked, 'collection.json'), JSON.stringify({ openapi: '3.0.0', info: { title: 'Described' }, servers: [{ url: 'http://{{base}}' }], paths: { '/described': { get: { summary: 'From OpenAPI' } } } }))
     await click('[title^="Import a Postman"]')
     await until('an OpenAPI description imports', `[...document.querySelectorAll('[aria-label="Saved requests"] h3')].some((h) => h.textContent === 'Described') && document.body.textContent.includes('From OpenAPI')`)
+    writeFileSync(join(picked, 'collection.json'), JSON.stringify({ log: { entries: [{ request: { method: 'GET', url: 'https://recorded.test/items', headers: [] } }] } }))
+    await click('[aria-label="Saved requests"] button', 'Import…')
+    await until('a HAR recording imports', `document.querySelector('[aria-label="Saved requests"]').textContent.includes('01 GET /items')`)
     await screenshot('api-collections')
   }
 
