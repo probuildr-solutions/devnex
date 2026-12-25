@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { Loader } from './Hud.tsx'
 import { evaluate } from '../../../../packages/core/assertions.ts'
 import { changes } from '../../../../packages/core/diff.ts'
+import { findJwts, lifetime } from '../../../../packages/core/jwt.ts'
 import type { HttpResponseData, RequestSpec } from '../../../../packages/contracts/http.ts'
 
 export interface HttpRun {
@@ -43,7 +44,7 @@ export function HttpRunCard({ run, previous, onReuse, onDismiss, onCancel, onDeb
   onDebug(): void
   onCopy(): void
 }) {
-  const [view, setView] = useState<'body' | 'headers' | 'checks' | 'changes'>('body')
+  const [view, setView] = useState<'body' | 'headers' | 'checks' | 'changes' | 'tokens'>('body')
   const [raw, setRaw] = useState(false)
   const [folded, setFolded] = useState(false)
   const { response } = run
@@ -57,6 +58,9 @@ export function HttpRunCard({ run, previous, onReuse, onDismiss, onCancel, onDeb
     }
   }, [response])
   const checks = useMemo(() => (response ? evaluate(run.request.assertions ?? [], response) : []), [response, run.request])
+  const tokens = useMemo(
+    () => (response ? findJwts([...response.headers.map(([, v]) => v), (response.body ?? '').slice(0, SHOWN)].join('\n')) : []),
+    [response])
   // Worked out only when asked for: a large body takes a moment.
   const changed = useMemo(
     () => (view === 'changes' && previous && response ? changes(laidOut(previous.body), laidOut(response.body)) : []),
@@ -116,6 +120,7 @@ export function HttpRunCard({ run, previous, onReuse, onDismiss, onCancel, onDeb
             <button className={`ghost ${view === 'body' ? 'bg-raised text-text' : ''}`} onClick={() => setView('body')}>Body</button>
             <button className={`ghost ${view === 'headers' ? 'bg-raised text-text' : ''}`} onClick={() => setView('headers')}>Headers {response.headers.length}</button>
             {checks.length + captured.length > 0 && <button className={`ghost ${view === 'checks' ? 'bg-raised text-text' : ''}`} onClick={() => setView('checks')}>Checks {passed + saved}/{checks.length + captured.length}</button>}
+            {tokens.length > 0 && <button className={`ghost ${view === 'tokens' ? 'bg-raised text-text' : ''}`} title="What the tokens in this response say" onClick={() => setView('tokens')}>JWT {tokens.length}</button>}
             {previous && <button className={`ghost ${view === 'changes' ? 'bg-raised text-text' : ''}`} title="What differs from the call before" onClick={() => setView('changes')}>Changes</button>}
             {view === 'body' && pretty && <button className="ghost" onClick={() => setRaw(!raw)}>{raw ? 'Pretty' : 'Raw'}</button>}
           </div>
@@ -127,6 +132,21 @@ export function HttpRunCard({ run, previous, onReuse, onDismiss, onCancel, onDeb
                   {c.detail && <span className="text-muted"> — {c.detail}</span>}
                 </div>
               ))
+            ) : view === 'tokens' ? (
+              <div data-tokens className="space-y-3">
+                <p className="m-0 text-muted">Decoded only: the signature is not checked.</p>
+                {tokens.map((t) => {
+                  const life = lifetime(t.claims, Date.now())
+                  return (
+                    <section key={t.token}>
+                      <div className="truncate text-muted">{t.token}</div>
+                      {life.problem && <div className="font-semibold text-danger">{life.problem}</div>}
+                      {life.lines.map((line) => <div key={line}>{line}</div>)}
+                      <pre className="m-0 whitespace-pre-wrap break-all">{JSON.stringify(t.header)}{'\n'}{JSON.stringify(t.claims, null, 2)}</pre>
+                    </section>
+                  )
+                })}
+              </div>
             ) : view === 'changes' && previous ? (
               <div data-changes>
                 {previous.status !== response.status && <div className="text-warn">Status {previous.status} → {response.status}</div>}

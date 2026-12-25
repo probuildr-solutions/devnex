@@ -123,6 +123,11 @@ A response that has an earlier one in the same request offers **Changes**: the l
 removed since the call before, and the status if it differs. JSON is laid out first. Headers are not
 compared. A call read back from disk has its stored secrets masked, so those lines can show as changed.
 
+## Tokens
+
+A response holding JSON Web Tokens offers **JWT**: the header and claims of up to five, with the issued and
+expiry times. It only decodes: the signature is not checked, so do not take the claims as proof of anything.
+
 ## WebSocket
 
 A `ws://` or `wss://` URL turns **Send** into **Connect**. The session is a card with the traffic in
@@ -138,5 +143,5 @@ Engines: [HTTP](../../native/protocol-engines/http/README.md),
 
 ## Still to do
 
-JWT tools, global variables, nested folders, scripts, YAML OpenAPI files, import of HAR files, more code generation targets, and
+global variables, nested folders, scripts, YAML OpenAPI files, import of HAR files, more code generation targets, and
 checks on WebSocket messages.

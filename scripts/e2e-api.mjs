@@ -352,6 +352,19 @@ try {
     await evaluate(`[...${newest}.querySelectorAll('button')].find((b) => b.textContent === 'Changes').click()`)
     await until('the comparison is shown', `!!${newest}.querySelector('[data-changes]')`)
     await screenshot('changes')
+    // A response that carries a token says what is in it. This one expired long ago. The server echoes
+    // the path, so the token sent in it comes back; the second send also gives Changes something to show.
+    const part = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
+    const jwt = `${part({ alg: 'HS256' })}.${part({ sub: 'ada', exp: 1000 })}.c2ln`
+    const tab = (name) => `[...(${newest}?.querySelectorAll('button') ?? [])].find((b) => b.textContent.startsWith('${name}'))`
+    await set('[aria-label=URL]', `{{base}}/${jwt}`)
+    await click('[aria-label=Composer] button', 'Send')
+    await until('a response with a token offers to decode it', `!!${tab('JWT')}`)
+    await evaluate(`${tab('JWT')}.click()`)
+    await until('the claims and the expiry are shown', `/expired[\\s\\S]*"sub": "ada"/.test(${newest}.querySelector('[data-tokens]')?.textContent ?? '')`)
+    await evaluate(`${tab('Changes')}.click()`)
+    await until('different responses show removed and added lines', `!!${newest}.querySelector('[data-diff="-"]') && !!${newest}.querySelector('[data-diff="+"]')`)
+    await screenshot('diff')
     await click('[title="Run Flow"]')
     await click('[data-confirm]')
     await until('values pass along and the run stops at the first failure', `[...(${last}?.querySelectorAll('[data-step]') ?? [])].map((n) => n.dataset.step).join() === 'passed,passed,failed,skipped'`)
