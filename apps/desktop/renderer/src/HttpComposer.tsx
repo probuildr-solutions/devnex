@@ -1,3 +1,4 @@
+import { TARGETS, type Target } from '../../../../packages/core/codegen.ts'
 import { useState } from 'react'
 import { parse, parseCaptures } from '../../../../packages/core/assertions.ts'
 import { METHODS } from '../../../../packages/contracts/http.ts'
@@ -33,7 +34,7 @@ function OAuthFields({ value, onChange }: { value: OAuthDraft; onChange(change: 
   )
 }
 
-export function HttpComposer({ draft, socket, busy, environments, onEnvironment, onChange, onImport, onSend, onSave, onCopy }: {
+export function HttpComposer({ draft, socket, busy, environments, onEnvironment, onChange, onImport, onSend, onSave, onCopy, onCopyAs }: {
   draft: HttpDraft
   /** A ws:// or wss:// URL: connect rather than send. */
   socket: boolean
@@ -46,6 +47,7 @@ export function HttpComposer({ draft, socket, busy, environments, onEnvironment,
   onSend(): void
   onSave(): void
   onCopy(): void
+  onCopyAs(target: Target): void
 }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>()
   const [naming, setNaming] = useState(false)
@@ -175,6 +177,10 @@ export function HttpComposer({ draft, socket, busy, environments, onEnvironment,
           {environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
         </select>
         <button className="ghost" disabled={!draft.url.trim() || socket} title="Copy the request as a curl command" onClick={onCopy}>cURL</button>
+        <select aria-label="Copy as code" title="Copy the request as code" className="field w-28 py-0.5 text-xs" disabled={!draft.url.trim() || socket} value="" onChange={(e) => onCopyAs(e.target.value as Target)}>
+          <option value="" disabled>Code…</option>
+          {Object.entries(TARGETS).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select>
         <button className="ghost" disabled={!draft.url.trim()} onClick={() => setNaming(true)}>Save</button>
       </div>
     </div>

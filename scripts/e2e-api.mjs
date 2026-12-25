@@ -200,6 +200,8 @@ try {
   await until('checks are saved with it', `document.querySelector('[aria-label=Checks]')?.value.includes('json $.authorised == true')`)
   await click('[aria-label=Composer] button', 'cURL')
   await until('request is copied as curl', `document.body.innerText.includes('Copied as curl')`)
+  await set('[aria-label="Copy as code"]', 'python')
+  await until('request is copied as code', `document.body.innerText.includes('Copied as Python requests')`)
   // The saved request owns its calls: a new request starts empty, and opening this one brings them back.
   const stream = `document.querySelectorAll('[aria-label="Run stream"] article').length`
   const calls = () => { try { return readdirSync(join(userData, 'calls')).flatMap((f) => JSON.parse(readFileSync(join(userData, 'calls', f), 'utf8'))).length } catch { return 0 } }

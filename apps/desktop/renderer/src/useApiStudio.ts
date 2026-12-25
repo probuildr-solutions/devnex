@@ -2,6 +2,7 @@
 import { confirmAction } from './confirm.tsx'
 import { useCallback, useEffect, useState } from 'react'
 import type { Environment, RequestSpec, SavedRequest, SocketEvent } from '../../../../packages/contracts/http.ts'
+import { TARGETS, toCode, type Target } from '../../../../packages/core/codegen.ts'
 import { parseCurl, toCurl } from '../../../../packages/core/curl.ts'
 import { api } from './api.ts'
 import { emptyDraft, fromSpec, toSpec, type HttpDraft } from './http-draft.ts'
@@ -96,6 +97,15 @@ export function useApiStudio({ say, add, update, onSocket }: {
   const copyCurl = (request: RequestSpec) =>
     api.copyText(toCurl(request)).then(() => say(`Copied as curl. {{variables}} are not filled in.${request.auth.type === 'oauth2' ? ' The OAuth token is not included.' : ''}`), fail)
 
+  const copyAs = (target: Target) => {
+    try {
+      const code = toCode(target, toSpec(draft))
+      api.copyText(code).then(() => say(`Copied as ${TARGETS[target]}. {{variables}} are not filled in.`), fail)
+    } catch (e) {
+      fail(e as Error)
+    }
+  }
+
   const importCollection = () =>
     api.importCollection().then((done) => {
       if (!done) return
@@ -141,7 +151,7 @@ export function useApiStudio({ say, add, update, onSocket }: {
   }
 
   return {
-    importCollection, exportCollection,
+    importCollection, exportCollection, copyAs,
     draft, socket, change, importCurl, send, save, copyCurl, copyDraft: () => copyCurl(toSpec(draft)), remove, requests, environments, environment, selectEnvironment, reload,
     busy: !socket && sending > 0,
     thread,

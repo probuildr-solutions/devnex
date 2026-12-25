@@ -659,7 +659,7 @@ export function App() {
 
           {studio === 'api' && (
             <section aria-label="Composer" className="glass relative shrink-0 shadow-[0_8px_40px_-12px_var(--glow)]">
-              <HttpComposer draft={apiStudio.draft} socket={apiStudio.socket} busy={apiStudio.busy} environments={apiStudio.environments} onEnvironment={apiStudio.selectEnvironment} onChange={apiStudio.change} onImport={apiStudio.importCurl} onSend={() => void apiStudio.send()} onSave={() => void apiStudio.save()} onCopy={() => void apiStudio.copyDraft()} />
+              <HttpComposer draft={apiStudio.draft} socket={apiStudio.socket} busy={apiStudio.busy} environments={apiStudio.environments} onEnvironment={apiStudio.selectEnvironment} onChange={apiStudio.change} onImport={apiStudio.importCurl} onSend={() => void apiStudio.send()} onSave={() => void apiStudio.save()} onCopy={() => void apiStudio.copyDraft()} onCopyAs={apiStudio.copyAs} />
             </section>
           )}
           {studio === 'data' && (

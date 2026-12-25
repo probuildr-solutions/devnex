@@ -136,6 +136,12 @@ Requests are numbered in the order recorded, so **▶** replays them in that ord
 bodies are left out and credential headers are blanked. A recording can hold secrets in URLs and bodies,
 which are kept as they are: treat the file with care.
 
+## Copy as code
+
+**Code…** beside **cURL** copies the request being edited as JavaScript `fetch`, Python `requests` or
+PowerShell. As with cURL, `{{variables}}` stay unfilled, anything typed literally is copied, and an OAuth 2
+token is not included. Options a target cannot express are noted in a comment at the top.
+
 ## WebSocket
 
 A `ws://` or `wss://` URL turns **Send** into **Connect**. The session is a card with the traffic in
@@ -151,5 +157,5 @@ Engines: [HTTP](../../native/protocol-engines/http/README.md),
 
 ## Still to do
 
-global variables, nested folders, scripts, YAML OpenAPI files, more code generation targets, and
+global variables, nested folders, scripts, YAML OpenAPI files, and
 checks on WebSocket messages.
